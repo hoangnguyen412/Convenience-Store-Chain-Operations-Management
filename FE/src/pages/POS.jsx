@@ -1,3 +1,4 @@
+import { Payment, Scanner, QR } from '../components/Payment';
 import { normalizeText } from '../utils/search';
 import { useEffect, useRef, useState } from 'react';
 import Sidebar from '../components/Sidebar';
@@ -37,6 +38,16 @@ function Receipt({ receipt, onClose }) {
       <h3 className="between">
         Total <span>{money(order.total_amount)}</span>
       </h3>
+      <p>
+        {order.method} · {order.payment} · Discount {money(order.discount)}
+      </p>
+      {order.method === 'cash' && <p>Change {money(Number(order.tendered) - order.total_amount)}</p>}
+      {order.url && (
+        <a target="_blank" rel="noreferrer" href={order.url}>
+          Open VNPay Sandbox
+        </a>
+      )}
+      <QR value={order.url || location.origin + '/receipt/' + order.token} />
       <div className="between mt-4">
         <button className="btn-ghost-cs" onClick={() => window.print()}>
           Print receipt
@@ -63,7 +74,102 @@ export default function POS() {
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);
   const [revision, setRevision] = useState(0);
+  const total = cart.reduce((sum, p) => sum + p.quantity * p.price, 0);
   const search = useRef(null);
+  const [payment, setPayment] = useState(false),
+    [scanning, setScanning] = useState(false);
+  const [held, setHeld] = useState([]),
+    [bank, setBank] = useState(null),
+    [refresh, setRefresh] = useState(0);
+  const [channel] = useState(() => crypto.randomUUID());
+  const display = useRef(null),
+    attempt = useRef(null);
+  useEffect(() => {
+    if (!store) return;
+    let live = true;
+    apiFetch('/work/holds?store_id=' + store)
+      .then((r) => r.json())
+      .then((d) => {
+        if (live) {
+          setHeld(d.holds || []);
+          setBank(d.bank);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [store, refresh]);
+  async function hold(id) {
+    if (id && cart.length) return setError('Hold or clear the current cart first.');
+    const label = id ? '' : window.prompt('Name this order');
+    if (!id && !label) return;
+    const rows = id ? held.find((x) => x.id === id).items : [];
+    const restored = rows.map((i) => ({ ...products.find((p) => p.id === i.id), quantity: i.quantity }));
+    if (restored.some((p) => !p.id || p.quantity > p.current_stock))
+      return setError('A held item is unavailable.');
+    try {
+      const r = await apiFetch('/work/holds', {
+        method: 'POST',
+        body: JSON.stringify({
+          id,
+          store_id: store,
+          label,
+          items: cart.map((p) => ({ id: p.id, quantity: p.quantity })),
+        }),
+      });
+      if (!r.ok) throw Error();
+      setCart(restored);
+      setError('');
+      setRefresh((x) => x + 1);
+    } catch {
+      setError('Could not update held orders.');
+    }
+  }
+  function scan(code) {
+    const item = products.find((p) => p.barcode === code || p.sku === code);
+    if (!item) return setMessage('No match. Enter another barcode or SKU.');
+    setMessage('');
+    setQuery('');
+    changeQty(item, 1);
+  }
+  useEffect(() => {
+    const bc = new BroadcastChannel(channel);
+    function send() {
+      bc.postMessage({
+        items: cart.map(({ name, price, quantity }) => ({ name, price, quantity })),
+        due: total,
+        ...display.current,
+        ...(receipt
+          ? {
+              message: receipt.order.payment === 'paid' ? 'Payment received' : 'Awaiting payment',
+              qr: receipt.order.url,
+            }
+          : {}),
+      });
+    }
+    send();
+    const timer = setInterval(send, 800);
+    return () => {
+      clearInterval(timer);
+      bc.close();
+    };
+  }, [channel, cart, receipt, total]);
+  useEffect(() => {
+    function shortcuts(e) {
+      if (payment || receipt || customer || busy) return;
+      if (e.key === 'F2') {
+        e.preventDefault();
+        search.current?.focus();
+      }
+      if (e.key === 'F9' && cart.length) {
+        e.preventDefault();
+        setPayment(true);
+      }
+    }
+    window.addEventListener('keydown', shortcuts);
+    return () => window.removeEventListener('keydown', shortcuts);
+  }, [payment, receipt, customer, busy, cart.length]);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -82,7 +188,7 @@ export default function POS() {
           // Interleave categories so the first screen offers more than one product family.
           const groups = new Map();
           for (const product of data) {
-            if(!product.active)continue;
+            if (!product.active) continue;
             if (!groups.has(product.category)) groups.set(product.category, []);
             groups.get(product.category).push(product);
           }
@@ -103,12 +209,12 @@ export default function POS() {
     return () => controller.abort();
   }, [store, revision]);
   const items = cart.reduce((sum, p) => sum + p.quantity, 0);
-  const total = cart.reduce((sum, p) => sum + p.quantity * p.price, 0);
+
   const categories = [...new Set(products.map((p) => p.category))];
   const matches = products.filter(
     (p) =>
       (!category || category === p.category) &&
-      normalizeText(p.name + ' ' + p.sku).includes(normalizeText(query)),
+      normalizeText(p.name + ' ' + p.sku + ' ' + (p.barcode || '')).includes(normalizeText(query)),
   );
   function changeQty(product, delta) {
     if (busy) return;
@@ -116,7 +222,9 @@ export default function POS() {
     setCart((previous) => {
       const found = previous.find((p) => p.id === product.id);
       if (!found)
-        return delta > 0 && product.current_stock > 0 ? [...previous, { ...product, quantity: 1 }] : previous;
+        return delta > 0 && product.current_stock > 0
+          ? [...previous, { ...product, quantity: 1 }]
+          : previous;
       return previous
         .map((p) =>
           p.id === product.id ? { ...p, quantity: Math.min(p.quantity + delta, p.current_stock) } : p,
@@ -125,7 +233,8 @@ export default function POS() {
     });
   }
   function changeStore(event) {
-    if (cart.length && !window.confirm('Switching branches will clear the current order. Continue?')) return;
+    if (cart.length && !window.confirm('Switching branches will clear the current order. Continue?'))
+      return;
     setCart([]);
     setProducts([]);
     setError('');
@@ -135,23 +244,25 @@ export default function POS() {
     setCategory('');
     setQuery('');
   }
-  async function checkout() {
+  async function checkout(body) {
     if (!cart.length || busy) return;
     setBusy(true);
     setError('');
     try {
+      const fingerprint = JSON.stringify(body);
+      if (attempt.current?.fingerprint !== fingerprint)
+        attempt.current = { fingerprint, id: crypto.randomUUID() };
       const response = await apiFetch('/orders', {
         method: 'POST',
-        body: JSON.stringify({
-          store_id: Number(store),
-          items: cart.map((p) => ({ product_id: p.id, quantity: p.quantity })),
-        }),
+        body: JSON.stringify({ ...body, request_id: attempt.current.id }),
       });
       const order = await response.json();
       if (!response.ok) {
         setError(order.message || 'Unable to complete sale');
         return;
       }
+      setPayment(false);
+      attempt.current = null;
       setReceipt({ order, store: stores.find((s) => String(s.id) === store).name, items: cart });
       setCart([]);
       setShowCart(false);
@@ -199,14 +310,51 @@ export default function POS() {
         </div>
         <div className={customer ? 'customer-display' : 'sale-layout'}>
           <section className="catalog">
+            {!customer && (
+              <div className="work-actions mb-3">
+                <button className="btn-ghost-cs" onClick={() => setScanning(true)}>
+                  Scan barcode
+                </button>
+                <a
+                  className="text-action"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={'/display/' + channel}
+                >
+                  Open display
+                </a>
+                {held.length > 0 && (
+                  <select
+                    className="cs-select"
+                    value=""
+                    aria-label="Resume order"
+                    onChange={(e) => hold(Number(e.target.value))}
+                  >
+                    <option value="">Resume order</option>
+                    {held.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <small>F2 Search · F9 Pay</small>
+              </div>
+            )}
             <input
               className="search-input"
               type="search"
               ref={search}
+              onKeyDown={(e) => {
+                if (!customer && e.key === 'Enter') scan(query.trim());
+              }}
               placeholder={customer ? 'Search products' : 'Search by product name or SKU'}
               aria-label="Search products"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (products.length) setMessage('');
+              }}
             />
             <div className="filters">
               {['', ...categories].map((c) => (
@@ -351,8 +499,18 @@ export default function POS() {
                     <span>Total ({items})</span>
                     <strong>{money(total)}</strong>
                   </div>
+                  <button className="text-action" disabled={busy || !cart.length} onClick={() => hold()}>
+                    Hold order
+                  </button>
                   {error && <p role="alert">{error}</p>}
-                  <button className="btn-primary-cs" disabled={busy || !cart.length} onClick={checkout}>
+                  <button
+                    className="btn-primary-cs"
+                    disabled={busy || !cart.length}
+                    onClick={() => {
+                      setError('');
+                      setPayment(true);
+                    }}
+                  >
                     {busy ? 'Processing…' : 'Checkout'}
                   </button>
                 </div>
@@ -360,6 +518,19 @@ export default function POS() {
             </>
           )}
         </div>
+        {payment && (
+          <Payment
+            items={cart}
+            store={store}
+            busy={busy}
+            checkout={checkout}
+            close={() => setPayment(false)}
+            bank={bank}
+            displayRef={display}
+            error={error}
+          />
+        )}
+        {scanning && <Scanner close={() => setScanning(false)} scan={scan} />}
         {receipt && (
           <Receipt
             receipt={receipt}

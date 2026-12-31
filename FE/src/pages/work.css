@@ -163,5 +163,142 @@
   }
 }
 
-.print-sheet{position:fixed;inset:5% auto auto 50%;transform:translateX(-50%);width:min(94vw,480px);background:white;padding:24px;z-index:1000;max-height:90vh;overflow:auto;box-shadow:0 0 0 100vmax #0a2119a6;border-radius:16px}
-@media print{body:has(.print-sheet) .masthead,.work:has(.print-sheet)>:not(.print-sheet),.print-sheet button{display:none!important}.print-sheet,.print-sheet *{visibility:visible!important}.print-sheet{position:static;transform:none;width:100%;max-height:none;overflow:visible;box-shadow:none}}
+.print-sheet {
+  position: fixed;
+  inset: 5% auto auto 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 480px);
+  background: white;
+  padding: 24px;
+  z-index: 1000;
+  max-height: 90vh;
+  overflow: auto;
+  box-shadow: 0 0 0 100vmax #0a2119a6;
+  border-radius: 16px;
+}
+@media print {
+  body:has(.print-sheet) .masthead,
+  .work:has(.print-sheet) > :not(.print-sheet),
+  .print-sheet button {
+    display: none !important;
+  }
+  .print-sheet,
+  .print-sheet * {
+    visibility: visible !important;
+  }
+  .print-sheet {
+    position: static;
+    transform: none;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+}
+
+.work-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.work-filter :is(input, select) {
+  max-width: 165px;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: white;
+  font-size: 14px;
+}
+.ticket {
+  width: min(100%, 340px);
+  margin: 28px auto;
+  padding: 16px;
+  background: white;
+}
+.ticket p {
+  margin-block: 10px;
+}
+.cart-summary .text-action {
+  margin-block: 8px;
+}
+@media print {
+  body:has(.ticket) * {
+    visibility: visible !important;
+  }
+  .ticket button {
+    display: none;
+  }
+  .ticket,
+  .receipt {
+    width: 76mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 3mm !important;
+  }
+}
+
+.masthead .nav-open {
+  margin-right: 14px;
+}
+.work-section h2 small {
+  display: inline-block;
+  padding: 3px 8px;
+  background: #e5ece4;
+  border-radius: 20px;
+}
+.work table th.action-heading {
+  position: sticky;
+  right: 0;
+  z-index: 3;
+}
+@media (max-width: 760px) {
+  .work .cs-table,
+  .work .cs-table tbody {
+    display: block;
+    white-space: normal;
+  }
+  .work .cs-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+  .work .cs-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .work .cs-table tr td {
+    display: block !important;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    border: 0;
+    padding: 0;
+    position: static;
+  }
+  .work .cs-table tr td:first-child,
+  .work .cs-table tr td:last-child,
+  .work .cs-table tr td:has(details) {
+    grid-column: 1/-1;
+  }
+  .work td[data-heading]::before {
+    content: attr(data-heading);
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .work .cs-table td .work-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .work .cs-table .work-actions button {
+    margin: 0;
+  }
+  .work .cs-table tr:has(td[colspan]) {
+    display: block;
+  }
+}

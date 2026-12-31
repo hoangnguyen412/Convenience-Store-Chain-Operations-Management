@@ -112,6 +112,24 @@ test('Phase 1 on a fresh local PostgreSQL database', { skip: !process.env.TEST_D
   await call('/orders',201,staff,{store_id:1,items:[{product_id:2,quantity:1},line]});
   assert.equal((await call('/products/1',200,manager)).current_stock,first.current_stock-7);
   await work('purchasing');
+  const open=await work('shifts',{store_id:1,opening:500000,register:'A'});
+  const member=await work('customers',{name:'Member',phone:'0900000000'});
+  await work('promotions',{code:'TEST',kind:'percent',value:10,starts:'2020-01-01',ends:'2099-01-01',max_uses:1});
+  const saleBody={store_id:1,items:[{product_id:1,quantity:2}],customer_id:member.id,code:'TEST',request_id:require('crypto').randomUUID()};
+  const estimate=await call('/orders/quote',200,admin,saleBody);
+  const [a,z]=await Promise.all([1,2].map(()=>call('/orders',201,admin,saleBody)));
+  assert.equal(a.id,z.id);assert.equal(a.total_amount,estimate.due);
+  await call('/orders',409,admin,{...saleBody,request_id:require('crypto').randomUUID()});
+  const history=await work('orders?id='+a.id);
+  const ref=await work('returns',{order_id:a.id,item_id:history.orders[0].items[0].id,quantity:1,reason:'Test',resell:true});
+  const partial=await work('returns/review',{id:ref.id,action:'approve'});
+  assert.equal(Number(partial.amount),Math.floor(estimate.due/2));
+  await work('returns/review',{id:ref.id,action:'approve'},admin,409);
+  const rest=await work('returns',{order_id:a.id,reason:'Return',resell:true});
+  await work('returns/review',{id:rest.id,action:'approve'});
+  const closed=await work('shifts',{id:open.id,action:'close',counted:500000});
+  assert.equal(+closed.expected,500000);
+  await work('shifts');await work('customers?customer_id='+member.id);await work('promotions');
   const expired = require('jsonwebtoken').sign(
     { sub: String(staff.user.id), sid: require('jsonwebtoken').decode(staff.token).sid },
     process.env.JWT_SECRET,

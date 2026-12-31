@@ -41,7 +41,7 @@ async function verify(client) {
  (SELECT count(*) FROM order_items) items,(SELECT count(*) FROM stock_movements) movements,
  (SELECT count(*) FROM orders o LEFT JOIN
  (SELECT order_id,sum(quantity::bigint*unit_price) total FROM order_items GROUP BY order_id) t
- ON t.order_id=o.id WHERE o.total_amount IS DISTINCT FROM t.total) bad_totals,
+ ON t.order_id=o.id WHERE o.total_amount+o.discount IS DISTINCT FROM t.total) bad_totals,
  (SELECT count(*) FROM inventory i LEFT JOIN
  (SELECT store_id,product_id,sum(quantity) total FROM stock_movements GROUP BY store_id,product_id) m
  USING(store_id,product_id) WHERE i.current_stock<>coalesce(m.total,0)) bad_stock`);

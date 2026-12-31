@@ -68,7 +68,7 @@ function Editor({config,close,save}){
 export default function Work(){
  const {page}=useParams();
  const [data,setData]=useState(null),[error,setError]=useState(''),[status,setStatus]=useState(''),[revision,setRevision]=useState(0);
- const [editor,setEditor]=useState(null),[query,setQuery]=useState(''),[filters]=useState('');
+ const [editor,setEditor]=useState(null),[query,setQuery]=useState(''),[filters,setFilters]=useState('');
  const [printRow,setPrintRow]=useState(null);
  const role=getRole(),admin=role==='admin';
  const [options,setOptions]=useState({stores:[],products:[]});
@@ -90,9 +90,9 @@ export default function Work(){
  const rows=(list||[]).filter(r=>!query||normalizeText(JSON.stringify(r)).includes(normalizeText(query)));
  return <section className="work-section" key={heading}>
  <div className="between"><h2>{heading} <small>{rows.length}</small></h2><div className="work-actions">{buttons}{rows.length>0&&<button className="text-action" onClick={()=>exportCsv(heading,rows.map(r=>Object.fromEntries(keys.map(k=>[k,typeof r[k]==='object'?JSON.stringify(r[k]):r[k]]))))}>Export CSV</button>}</div></div>
- <div className="cs-card"><table className="cs-table"><thead><tr>{keys.map(k=><th key={k}>{title(k)}</th>)}{actions&&<th>Actions</th>}</tr></thead><tbody>
+ <div className="cs-card"><table className="cs-table"><thead><tr>{keys.map(k=><th key={k}>{title(k)}</th>)}{actions&&<th className="action-heading">Actions</th>}</tr></thead><tbody>
  {rows.length===0&&<tr><td colSpan={keys.length+1}>No records yet.</td></tr>}
- {rows.map((r,i)=><tr key={r.id??i}>{keys.map(k=><td key={k}>{k==='name'&&r.sku?<div className="product-cell"><ProductImage product={r}/>{r.name}</div>:render(r[k],k)}</td>)}{actions&&<td><div className="work-actions">{actions(r)}</div></td>}</tr>)}
+ {rows.map((r,i)=><tr key={r.id??i}>{keys.map(k=><td key={k} data-heading={title(k)}>{k==='name'&&r.sku?<div className="product-cell"><ProductImage product={r}/>{r.name}</div>:render(r[k],k)}</td>)}{actions&&<td><div className="work-actions">{actions(r)}</div></td>}</tr>)}
  </tbody></table></div></section>
  }
  async function upload(e){
@@ -108,6 +108,47 @@ export default function Work(){
  }
  function content(d){
 const stores=options.stores,products=options.products;
+ if(page==='orders'){
+ const params=new URLSearchParams(filters),num=Number(params.get('page')||1);
+ const advance=n=>{params.set('page',n);setFilters('?'+params)};
+ return <>
+ <form className="work-filter" onSubmit={e=>{e.preventDefault();setFilters('?'+new URLSearchParams(new FormData(e.currentTarget)))}}>
+ <input type="number" name="id" placeholder="Order number"/><input name="cashier" placeholder="Cashier"/>
+ <select name="store_id" aria-label="Branch"><option value="">All branches</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
+ <select name="payment" aria-label="Payment"><option value="">All payments</option>{['paid','pending','refunded','failed','void'].map(p=><option key={p}>{p}</option>)}</select>
+ <label>From <input type="date" name="from"/></label><label>To <input type="date" name="to"/></label>
+ <button className="btn-primary-cs">Search orders</button></form>
+ {table('Refund requests',d.requests,'id order_id kind item_id quantity reason resell state amount processed_at',r=>role!=='staff'&&r.state==='pending'?<>
+ {action('Approve','returns/review',{reference:'text?'},{id:r.id,action:'approve'},{},'For electronic payments complete the external reversal first and enter its reference.')}
+ {action('Reject','returns/review',{},{id:r.id,action:'reject'})}</>:r.state==='approved'&&<button onClick={()=>setPrintRow(r)}>Print refund</button>)}
+ {table('Orders',d.orders,'id created_at branch cashier method payment total_amount discount refunded status items notes',r=><>
+ <a target="_blank" rel="noreferrer" href={'/receipt/'+r.token}>Receipt</a>
+ {r.status==='completed'&&r.payment!=='refunded'&&<>
+ {!Number(r.refunded)&&action('Cancel','returns',{reason:'text'},{order_id:r.id,kind:'cancel'})}
+ {r.payment==='paid'&&<>
+ {action('Return item','returns',{item_id:r.items.filter(i=>i.quantity>i.returned).map(i=>({id:i.id,name:i.name+' × '+(i.quantity-i.returned)})),quantity:'number',reason:'text',resell:'checkbox'},{order_id:r.id},{quantity:1})}
+ {action('Return all','returns',{reason:'text',resell:'checkbox'},{order_id:r.id})}</>}</>}</>,
+ <><button disabled={num<=1} onClick={()=>advance(num-1)}>Previous</button>Page {num}<button disabled={d.orders.length<50} onClick={()=>advance(num+1)}>Next</button></>)}
+ </>;
+ }
+ if(page==='customers')return <>
+ {table('Members',d.members,'member_code name phone tier visits spend points',r=><button className="text-action" onClick={()=>setFilters('?customer_id='+r.id)}>Purchase history</button>,<>
+ {filters&&<button onClick={()=>setFilters('')}>All members</button>}{action('Register',page,{name:'text',phone:'tel'})}</>)}
+ {filters&&<>{table('Purchases',d.history,'id created_at method payment total_amount refunded')}{table('Points',d.ledger,'order_id reason points created_at expires_at')}</>}
+ </>;
+ if(page==='promotions')return <>
+ <p>One voucher per order replaces the tier discount. Expiry discounts apply to items expiring within two days. Points can be redeemed afterwards.</p>
+ {table('Vouchers',d.offers,'code kind value minimum starts ends start_hour end_hour branch product max_uses per_customer active',r=>action(r.active?'Pause':'Activate',page,{},{id:r.id}),action('Create voucher',page,{
+ code:'text',kind:['percent','fixed','three_for_two','combo','expiry'],value:'number',minimum:'number',starts:'date',ends:'date',start_hour:'number',end_hour:'number',store_id:[{id:'all',name:'All branches'},...stores],product_id:[{id:'all',name:'All products'},...products],second_id:[{id:'all',name:'None'},...products],max_uses:'number?',per_customer:'number?'
+ },{},{store_id:'all',product_id:'all',second_id:'all',start_hour:0,end_hour:24,minimum:0,value:10},'Use a percentage for percent or expiry, VND for fixed or combo. For three-for-two the value is ignored. Hours are local, ending hour excluded.'))}</>;
+ if(page==='shifts')return <>
+ {table('Register shifts',d.shifts,'register cashier branch planned_start planned_end opened_at closed_at opening sales refunds entries expected counted difference notes',r=>r.closed_at?<button onClick={()=>setPrintRow(r)}>Print handover</button>:d.me===r.user_id&&(r.opened_at?<>{action('Cash entry',page,{direction:['in','out'],amount:'number',reason:'text'},{id:r.id,action:'entry'})}{action('Close shift',page,{counted:'number',notes:'text?'},{id:r.id,action:'close'},{},'Expected cash: '+render(r.expected,'amount'))}</>:action('Check in',page,{opening:'number'},{id:r.id})),<>
+ {role!=='staff'&&action('Schedule','schedule',{store_id:stores,user_id:d.staff,register:'text',planned_start:'datetime-local',planned_end:'datetime-local'})}
+ {action('Open shift',page,{store_id:stores,register:'text',opening:'number'})}</>)}
+ {table('Cash entries',d.entries,'shift_id amount reason created_at')}</>;
+
+
+
  if(page==='purchasing'){
  const supplierFields={name:'text',contact:'text',tax_code:'text?',address:'text?',lead_days:'number',active:'checkbox'};
  const suppliers=d.suppliers.filter(s=>s.active);
@@ -164,7 +205,7 @@ const stores=options.stores,products=options.products;
  <div className="topbar"><h1>{title(page)}</h1><input className="search-input" type="search" aria-label="Filter records" placeholder="Filter records…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
  {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
  {data?content(data):!error&&<p>Loading…</p>}
- {printRow&&<div className="print-sheet"><h2>CS Chain · Goods receipt #{printRow.id}</h2>{Object.entries(printRow).map(([k,v])=><p key={k}>{title(k)} · {render(v,k)}</p>)}<button className="btn-primary-cs" onClick={()=>window.print()}>Print / PDF</button><button className="btn-ghost-cs" onClick={()=>setPrintRow(null)}>Close</button></div>}
+ {printRow&&<div className="print-sheet"><h2>CS Chain · {page==='shifts'?'Shift handover':page==='orders'?'Refund':'Goods receipt'} #{printRow.id}</h2>{Object.entries(printRow).map(([k,v])=><p key={k}>{title(k)} · {render(v,k)}</p>)}<button className="btn-primary-cs" onClick={()=>window.print()}>Print / PDF</button><button className="btn-ghost-cs" onClick={()=>setPrintRow(null)}>Close</button></div>}
  {editor&&<Editor config={editor} close={()=>setEditor(null)} save={save}/>}
  </main></div>
 }

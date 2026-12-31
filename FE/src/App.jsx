@@ -1,3 +1,4 @@
+import {Display,ReceiptPage} from './components/Payment';
 import PasswordDialog from './components/PasswordDialog';
 import Work from './pages/Work';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -33,6 +34,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+<Route path="/receipt/:token" element={<ReceiptPage/>}/>
+<Route path="/display/:channel" element={<Display/>}/>
         <Route path="/" element={<Login />} />
         <Route
           path="/work/:page"

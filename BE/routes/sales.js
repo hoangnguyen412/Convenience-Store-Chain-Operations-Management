@@ -20,8 +20,8 @@ async function sales(period, store) {
       periods(period) +
       `)
  SELECT to_char(start,'YYYY-MM-DD') AS date,start::text AS start,finish::text AS end,
- coalesce(sum(o.total_amount),0)::float8 revenue,count(o.id)::int order_count FROM periods
- LEFT JOIN orders o ON o.created_at>=start AND o.created_at<finish+1 AND o.status='completed'
+ coalesce(sum(o.total_amount-o.refunded),0)::float8 revenue,count(o.id)::int order_count FROM periods
+ LEFT JOIN orders o ON o.created_at>=start AND o.created_at<finish+1 AND o.status='completed' AND o.payment='paid' AND o.refunded<o.total_amount
  AND ($1::int IS NULL OR o.store_id=$1) GROUP BY start,finish ORDER BY start`,
     [store],
   );
@@ -37,8 +37,8 @@ router.get('/by-branch', async (req, res) => {
     `WITH periods AS (` +
       periods(req.query.period) +
       `)
- SELECT s.id store_id,s.name store_name,sum(o.total_amount)::float8 revenue,count(*)::int order_count
- FROM orders o JOIN stores s ON o.store_id=s.id WHERE o.status='completed'
+ SELECT s.id store_id,s.name store_name,sum(o.total_amount-o.refunded)::float8 revenue,count(*)::int order_count
+ FROM orders o JOIN stores s ON o.store_id=s.id WHERE o.status='completed' AND o.payment='paid' AND o.refunded<o.total_amount
  AND o.created_at>=(SELECT min(start) FROM periods) AND o.created_at<(SELECT max(finish)+1 FROM periods)
  AND ($1::int IS NULL OR s.id=$1) GROUP BY s.id ORDER BY revenue DESC`,
     [scope(req, req.query.store_id)],

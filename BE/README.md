@@ -52,9 +52,13 @@ Kết quả mong đợi là `status=OK`, `bad_totals=0` và `bad_stock=0`. Mở 
 
 ## 4. Dữ liệu và vận hành
 
-`db:setup` thực hiện migration, seed và đối soát trong một transaction. Chạy lại giữ dữ liệu. `db:migrate` chỉ áp dụng thay đổi schema, `db:status` liệt kê version, `db:seed` tạo mẫu, `db:verify` đối soát số tiền và tồn. Dùng `npm.cmd --prefix BE run <tên-lệnh>`. Thêm migration mới vào `db/migrations/003_*.sql` theo thứ tự, giữ nguyên các migration đã áp dụng bao gồm `schema.sql`.
+Tên nhân viên, địa chỉ, quy cách và giá bán là dữ liệu minh họa cho TP.HCM. Email liên hệ của nhân viên tách riêng với email đăng nhập. Mỗi quy cách bán lẻ hoặc đóng lốc có SKU và tồn kho độc lập. Hình minh họa dùng chung cho các biến thể trong cùng dòng sản phẩm.
 
-Dữ liệu giả lập gồm 5 cửa hàng, 10 danh mục, 200 SKU, 30 nhân viên, 7 tài khoản và 180 ngày bán hàng đến hết hôm qua theo giờ Việt Nam. Đặt `SEED_END_DATE=YYYY-MM-DD` trước lần seed đầu để cố định khoảng thời gian. Công thức dùng lưu lượng theo cửa hàng, cuối tuần, khung giờ và nhóm sản phẩm phổ biến. Lượng nhập mỗi tuần được dựng từ lượng bán mô phỏng. Khi đánh giá dự báo, tránh dùng lượng nhập này làm đặc trưng dự báo.
+Trên database mới, dùng `db:setup`. Lệnh này giữ nguyên bộ dữ liệu nếu đã khởi tạo. Riêng bản mẫu gốc kết thúc ngày 30/12/2026 có thể chuyển bằng `npm.cmd --prefix BE run db:localize`. Dừng bán hàng trước khi chạy. Lệnh kiểm tra dấu vân tay của 9 bảng và dừng nếu khác mẫu. Bản sao các bảng bị thay đổi và tên tài khoản được lưu tại `.local-backups/` ngoài Git, không chứa mật khẩu và phiên. Đây là bản sao dữ liệu nghiệp vụ, không phải bản sao toàn bộ hệ thống. Lệnh thay lịch sử đơn, chi tiết đơn, tồn và biến động kho mô phỏng trong một giao dịch. Tài khoản và thông tin đăng nhập được giữ nguyên.
+
+`db:setup` thực hiện migration, seed và đối soát trong một transaction. Chạy lại giữ dữ liệu. `db:migrate` chỉ áp dụng thay đổi schema, `db:status` liệt kê version, `db:seed` tạo mẫu, `db:verify` đối soát số tiền và tồn. Dùng `npm.cmd --prefix BE run <tên-lệnh>`. Thêm migration mới vào `db/migrations/004_*.sql` theo thứ tự, giữ nguyên các migration đã áp dụng bao gồm `schema.sql`.
+
+Dữ liệu giả lập gồm 5 cửa hàng, 18 danh mục, 400 SKU, 30 nhân viên, 7 tài khoản và 365 ngày bán hàng đến hết hôm qua theo giờ Việt Nam. Đặt `SEED_END_DATE=YYYY-MM-DD` trước lần seed đầu để cố định khoảng thời gian. Công thức dùng lưu lượng theo cửa hàng, cuối tuần, khung giờ và nhóm sản phẩm phổ biến. Lượng nhập mỗi tuần được dựng từ lượng bán mô phỏng. Khi đánh giá dự báo, tránh dùng lượng nhập này làm đặc trưng dự báo.
 
 Trên DB trống khác, `npm.cmd --prefix BE run db:setup -- --small` tạo 2 cửa hàng, 20 SKU và 7 ngày bán. Chạy test tích hợp với PostgreSQL cục bộ trống có tên kết thúc bằng `_test`. Test ghi dữ liệu vào DB đó và từ chối chạy nếu schema retail đã tồn tại.
 

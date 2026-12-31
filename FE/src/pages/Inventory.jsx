@@ -1,3 +1,4 @@
+import { normalizeText } from '../utils/search';
 /* eslint-disable no-empty */
 import { useEffect, useRef, useState } from 'react';
 import ProductImage from '../components/ProductImage';
@@ -32,7 +33,7 @@ function TabProducts({ storeId }) {
   const [restockQty, setRestockQty] = useState('');
   const [form, setForm] = useState({
     name: '',
-    category: 'Beverage',
+    category: 'Tea',
     price: '',
     current_stock: '',
     threshold: '',
@@ -59,7 +60,7 @@ function TabProducts({ storeId }) {
       bsProd.current = new window.bootstrap.Modal(productModalRef.current);
       productModalRef.current.addEventListener('hidden.bs.modal', () => {
         setEditingId(null);
-        setForm({ name: '', category: 'Beverage', price: '', current_stock: '', threshold: '' });
+        setForm({ name: '', category: 'Tea', price: '', current_stock: '', threshold: '' });
       });
     }
     if (restockModalRef.current && window.bootstrap) {
@@ -117,7 +118,7 @@ function TabProducts({ storeId }) {
   }
 
   const filtered = products.filter((p) =>
-    (p.name + ' ' + p.sku).toLowerCase().includes(search.trim().toLowerCase()),
+    normalizeText(p.name + ' ' + p.sku).includes(normalizeText(search)),
   );
 
   return (
@@ -138,7 +139,7 @@ function TabProducts({ storeId }) {
             className="btn-primary-cs"
             onClick={() => {
               setEditingId(null);
-              setForm({ name: '', category: 'Beverage', price: '', current_stock: '', threshold: '' });
+              setForm({ name: '', category: 'Tea', price: '', current_stock: '', threshold: '' });
               bsProd.current?.show();
             }}
           >
@@ -148,23 +149,23 @@ function TabProducts({ storeId }) {
       </div>
 
       <div className="cs-card" style={{ padding: 0, overflow: 'hidden' }}>
-        <table className="cs-table compact sku-list">
+        <table className={'cs-table compact sku-list' + (getRole() === 'staff' ? ' readonly' : '')}>
           <thead>
             <tr>
               <th>Product Name</th>
               <th>Category</th>
               <th>Price</th>
               <th>Stock</th>
-              <th>Threshold</th>
+              {admin && <th>Threshold</th>}
               <th>Status</th>
-              <th>Actions</th>
+              {getRole() !== 'staff' && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
                 <td
-                  colSpan="7"
+                  colSpan={admin ? 7 : getRole() === 'staff' ? 5 : 6}
                   style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}
                 >
                   No products found.
@@ -187,49 +188,48 @@ function TabProducts({ storeId }) {
                   <td
                     style={{
                       fontWeight: 700,
-                      color:
-                        (p.current_stock || 0) <= (p.threshold ?? p.stock_threshold ?? 0)
-                          ? 'var(--warning)'
-                          : 'var(--text)',
+                      color: p.status !== 'ok' ? 'var(--warning)' : 'var(--text)',
                     }}
                   >
                     {p.current_stock || 0}
                   </td>
-                  <td style={{ color: 'var(--text-muted)' }}>{p.threshold ?? p.stock_threshold ?? 0}</td>
+                  {admin && <td className="threshold-cell">{p.threshold}</td>}
                   <td>
                     <StockBadge status={p.status || p.stock_status} />
                   </td>
-                  <td style={{ display: 'flex', gap: 6 }}>
-                    {admin && (
-                      <button
-                        className="btn-ghost-cs"
-                        onClick={() => {
-                          setEditingId(p.id);
-                          setForm({
-                            name: p.name,
-                            price: p.price,
-                            category: p.category || 'Beverage',
-                            current_stock: p.current_stock || 0,
-                            threshold: p.threshold ?? p.stock_threshold ?? 0,
-                          });
-                          bsProd.current?.show();
-                        }}
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {getRole() !== 'staff' && (
-                      <button
-                        className="btn-ghost-cs"
-                        onClick={() => {
-                          setRestockId(p.id);
-                          bsRestock.current?.show();
-                        }}
-                      >
-                        Restock
-                      </button>
-                    )}
-                  </td>
+                  {getRole() !== 'staff' && (
+                    <td style={{ display: 'flex', gap: 6 }}>
+                      {admin && (
+                        <button
+                          className="btn-ghost-cs"
+                          onClick={() => {
+                            setEditingId(p.id);
+                            setForm({
+                              name: p.name,
+                              price: p.price,
+                              category: p.category || 'Tea',
+                              current_stock: p.current_stock || 0,
+                              threshold: p.threshold ?? p.stock_threshold ?? 0,
+                            });
+                            bsProd.current?.show();
+                          }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {getRole() !== 'staff' && (
+                        <button
+                          className="btn-ghost-cs"
+                          onClick={() => {
+                            setRestockId(p.id);
+                            bsRestock.current?.show();
+                          }}
+                        >
+                          Restock
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -238,104 +238,92 @@ function TabProducts({ storeId }) {
       </div>
 
       {/* Product Modal */}
-      <div className="modal fade" ref={productModalRef} tabIndex="-1">
-        <div className="modal-dialog">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title">{editingId ? 'Edit Product' : 'Add Product'}</h5>
-              <button
-                type="button"
-                aria-label="Close"
-                className="btn-close"
-                data-bs-dismiss="modal"
-              ></button>
+      {admin && (
+        <div className="modal fade" ref={productModalRef} tabIndex="-1">
+          <div className="modal-dialog">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">{editingId ? 'Edit Product' : 'Add Product'}</h5>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  className="btn-close"
+                  data-bs-dismiss="modal"
+                ></button>
+              </div>
+              <form onSubmit={handleProductSubmit}>
+                <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  <div>
+                    <label className="form-label">Product Name</label>
+                    <input
+                      className="form-control"
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label">Category</label>
+                    <select
+                      className="form-select"
+                      value={form.category}
+                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    >
+                      {[...new Set([form.category, ...products.map((p) => p.category)])].sort().map((c) => (
+                        <option key={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                    <div>
+                      <label className="form-label">Price (VND)</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min="1"
+                        value={form.price}
+                        onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label">Initial Stock</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min="0"
+                        disabled={!!editingId}
+                        value={form.current_stock}
+                        onChange={(e) => setForm((f) => ({ ...f, current_stock: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label">Alert Threshold</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min="0"
+                        value={form.threshold}
+                        onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn-ghost-cs" data-bs-dismiss="modal">
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary-cs">
+                    Save
+                  </button>
+                </div>
+              </form>
             </div>
-            <form onSubmit={handleProductSubmit}>
-              <div
-                className="modal-body"
-                style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
-              >
-                <div>
-                  <label className="form-label">Product Name</label>
-                  <input
-                    className="form-control"
-                    value={form.name}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="form-label">Category</label>
-                  <select
-                    className="form-select"
-                    value={form.category}
-                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                  >
-                    {[
-                      'Beverage',
-                      'Food',
-                      'Snack',
-                      'Personal Care',
-                      'Spice',
-                      'Household',
-                      'Dairy',
-                      'Bakery',
-                      'Frozen',
-                      'Fruit',
-                    ].map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div>
-                    <label className="form-label">Price (VND)</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      min="1"
-                      value={form.price}
-                      onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="form-label">Initial Stock</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      min="0"
-                      disabled={!!editingId}
-                      value={form.current_stock}
-                      onChange={(e) => setForm((f) => ({ ...f, current_stock: e.target.value }))}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="form-label">Alert Threshold</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      min="0"
-                      value={form.threshold}
-                      onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn-ghost-cs" data-bs-dismiss="modal">
-                  Cancel
-                </button>
-                <button type="submit" className="btn-primary-cs">
-                  Save
-                </button>
-              </div>
-            </form>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Restock Modal */}
       <div className="modal fade" ref={restockModalRef} tabIndex="-1">
@@ -438,9 +426,7 @@ function TabImport() {
   return (
     <div className="import-grid">
       <div className="cs-card">
-        <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-          Stock Import Form
-        </div>
+        <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '1.25rem' }}>Stock Import Form</div>
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '1rem' }}>
             <label className="form-label">Branch</label>
@@ -525,9 +511,7 @@ function TabImport() {
       </div>
 
       <div className="cs-card">
-        <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-          Import History
-        </div>
+        <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '1.25rem' }}>Import History</div>
         {history.length === 0 ? (
           <div
             style={{
@@ -543,9 +527,7 @@ function TabImport() {
           history.map((h, i) => (
             <div key={i} style={{ padding: '0.75rem 0', borderBottom: '1px solid var(--border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent)' }}>
-                  {h.store}
-                </span>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent)' }}>{h.store}</span>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                   {new Date(h.time).toLocaleString()}
                 </span>
@@ -563,6 +545,7 @@ function TabImport() {
 
 // ── TAB 3: Alerts ─────────────────────────────────────────
 function TabAlerts() {
+  const admin = getRole() === 'admin';
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -584,32 +567,22 @@ function TabAlerts() {
   const low = alerts.filter((a) => a.status === 'low');
 
   if (loading)
-    return (
-      <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '2rem' }}>Loading...</div>
-    );
+    return <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '2rem' }}>Loading...</div>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <div className="alert-stats">
         <div className="cs-card" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--danger)' }}>
-            {critical.length}
-          </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 4 }}>
-            Out of Stock
-          </div>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--danger)' }}>{critical.length}</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 4 }}>Out of Stock</div>
         </div>
         <div className="cs-card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--warning)' }}>{low.length}</div>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 4 }}>Low Stock</div>
         </div>
         <div className="cs-card" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent)' }}>
-            {alerts.length}
-          </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 4 }}>
-            Total Alerts
-          </div>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent)' }}>{alerts.length}</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 4 }}>Total Alerts</div>
         </div>
       </div>
 
@@ -634,7 +607,7 @@ function TabAlerts() {
                 <th>Product</th>
                 <th>Category</th>
                 <th>Stock</th>
-                <th>Threshold</th>
+                {admin && <th>Threshold</th>}
                 <th>Status</th>
               </tr>
             </thead>
@@ -654,7 +627,7 @@ function TabAlerts() {
                   </td>
                   <td style={{ color: 'var(--text-muted)' }}>{p.category || '—'}</td>
                   <td style={{ fontWeight: 700, color: 'var(--danger)' }}>{p.current_stock || 0}</td>
-                  <td>{p.threshold ?? p.stock_threshold ?? 0}</td>
+                  {admin && <td className="threshold-cell">{p.threshold}</td>}
                   <td>
                     <span className="badge-critical">Out of Stock</span>
                   </td>
@@ -684,7 +657,7 @@ function TabAlerts() {
                 <th>Product</th>
                 <th>Category</th>
                 <th>Stock</th>
-                <th>Threshold</th>
+                {admin && <th>Threshold</th>}
                 <th>Status</th>
               </tr>
             </thead>
@@ -704,7 +677,7 @@ function TabAlerts() {
                   </td>
                   <td style={{ color: 'var(--text-muted)' }}>{p.category || '—'}</td>
                   <td style={{ fontWeight: 700, color: 'var(--warning)' }}>{p.current_stock || 0}</td>
-                  <td>{p.threshold ?? p.stock_threshold ?? 0}</td>
+                  {admin && <td className="threshold-cell">{p.threshold}</td>}
                   <td>
                     <span className="badge-low">Low Stock</span>
                   </td>
@@ -784,18 +757,11 @@ export default function Inventory() {
           {getRole() !== 'staff' && (
             <Tab label="Stock Import" active={tab === 'import'} onClick={() => setTab('import')} />
           )}
-          <Tab
-            label="Alerts"
-            active={tab === 'alerts'}
-            onClick={() => setTab('alerts')}
-            badge={alertCount}
-          />
+          <Tab label="Alerts" active={tab === 'alerts'} onClick={() => setTab('alerts')} badge={alertCount} />
         </div>
 
         {tab === 'products' && (
-          <>
-            {storeId ? <TabProducts key={storeId} storeId={storeId} /> : <p>Select an active branch.</p>}
-          </>
+          <>{storeId ? <TabProducts key={storeId} storeId={storeId} /> : <p>Select an active branch.</p>}</>
         )}
         {tab === 'import' && <TabImport />}
         {tab === 'alerts' && <TabAlerts />}

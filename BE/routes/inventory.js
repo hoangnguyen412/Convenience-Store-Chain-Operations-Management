@@ -6,17 +6,23 @@ const catalog = `SELECT p.*,c.name category,p.stock_threshold AS threshold,coale
  FROM products p JOIN categories c ON p.category_id=c.id
  LEFT JOIN inventory i ON p.id=i.product_id AND ($1::int IS NULL OR i.store_id=$1)
  WHERE ($2::int IS NULL OR p.id=$2) GROUP BY p.id,c.name ORDER BY p.id`;
-function status(row) {
-  return {
+function status(row, role) {
+  const result = {
     ...row,
     status: row.current_stock === 0 ? 'critical' : row.current_stock <= row.threshold ? 'low' : 'ok',
   };
+  if (role !== 'admin') {
+    delete result.threshold;
+    delete result.stock_threshold;
+    delete result.cost;
+  }
+  return result;
 }
 router.get(['/products', '/products/:id'], async (req, res) => {
   const id = req.params.id ? positive(req.params.id) : null;
   const { rows } = await pool.query(catalog, [scope(req, req.query.store_id), id]);
   if (id && !rows.length) fail(404, 'Product not found');
-  res.json(id ? status(rows[0]) : rows.map(status));
+  res.json(id ? status(rows[0], req.user.role) : rows.map((row) => status(row, req.user.role)));
 });
 router.get('/inventory/alerts', async (req, res) => {
   const { rows } = await pool.query(
@@ -25,7 +31,7 @@ router.get('/inventory/alerts', async (req, res) => {
  WHERE s.is_active AND i.current_stock<=p.stock_threshold AND ($1::int IS NULL OR i.store_id=$1) ORDER BY i.store_id,p.id`,
     [scope(req, req.query.store_id)],
   );
-  res.json({ alerts: rows.map(status), count: rows.length });
+  res.json({ alerts: rows.map((row) => status(row, req.user.role)), count: rows.length });
 });
 router.get('/inventory/receipts', allow('admin', 'manager'), async (req, res) => {
   const { rows } = await pool.query(
@@ -74,16 +80,13 @@ async function save(req, res) {
     if (!result.rowCount) fail(404, 'Product not found');
     const productId = result.rows[0].id;
     if (!id) {
-      await client.query('INSERT INTO inventory(store_id,product_id) SELECT id,$1 FROM stores', [
-        productId,
-      ]);
-      if (current_stock)
-        await receive(client, scope(req, store_id), productId, current_stock, req.user.id);
+      await client.query('INSERT INTO inventory(store_id,product_id) SELECT id,$1 FROM stores', [productId]);
+      if (current_stock) await receive(client, scope(req, store_id), productId, current_stock, req.user.id);
     }
     await audit(client, req.user.id, 'product:' + productId + ':' + req.method);
     return (await client.query(catalog, [scope(req, store_id), productId])).rows[0];
   });
-  res.status(id ? 200 : 201).json({ product: status(product) });
+  res.status(id ? 200 : 201).json({ product: status(product, req.user.role) });
 }
 router.post('/products', allow('admin'), save);
 router.put('/products/:id', allow('admin'), save);
@@ -94,6 +97,6 @@ router.put('/products/:id/stock', allow('admin', 'manager'), async (req, res) =>
     await receive(client, store, id, req.body?.quantity, req.user.id);
     return (await client.query(catalog, [store, id])).rows[0];
   });
-  res.json({ product: status(product) });
+  res.json({ product: status(product, req.user.role) });
 });
 module.exports = router;

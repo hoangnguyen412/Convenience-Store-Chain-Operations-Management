@@ -1,3 +1,4 @@
+import { normalizeText } from '../utils/search';
 import { useEffect, useRef, useState } from 'react';
 import Sidebar from '../components/Sidebar';
 import { apiFetch } from '../utils/api';
@@ -27,7 +28,7 @@ export default function Employees() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    const email = form.full_name.replace(/\s+/g,'.').toLowerCase() + '@example.test';
+    const email = normalizeText(form.full_name).replace(/\s+/g,'.') + '@cschain.example';
     try {
       const r = editingId
         ? await apiFetch(`/employees/${editingId}`, { method:'PUT', body:JSON.stringify(form) })
@@ -76,7 +77,7 @@ export default function Employees() {
                 const active = emp.is_active === true;
                 return (
                   <tr key={emp.id} className={active ? '' : 'dim-row'}>
-                    <td style={{ fontWeight:600 }}>{emp.full_name}<small>{emp.email}</small></td>
+                    <td style={{ fontWeight:600 }}>{emp.full_name}<small>NV-{String(emp.id).padStart(4,'0')} · {emp.email}</small>{emp.hired_on && <small>Joined {new Date(emp.hired_on).toLocaleDateString('en-GB')}</small>}</td>
                     <td><span className={emp.role === 'manager' ? 'badge-manager' : 'badge-staff'}>{emp.role}</span></td>
                     <td style={{ color:'var(--text-muted)' }}>{emp.store_name||'—'}</td>
                     <td style={{ color:'var(--text-muted)', textTransform:'capitalize' }}>{emp.shift||'—'}</td>

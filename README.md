@@ -12,7 +12,12 @@ This personal fork builds on a team coursework project. Phase 1 moves the active
 | Manager | Receive stock, check alerts and review sales for the assigned store |
 | Admin | Manage branches, employees and products, compare revenue across stores |
 
-The sample dataset includes 5 stores, 200 SKUs, 30 employees and 180 days of simulated sales. Product illustrations are shared across variants. Orders and stock movements are recorded together in PostgreSQL. Checkout records a sale without processing a payment through an external provider.
+The sample dataset includes 5 stores, 400 SKUs, 30 employees and 365 days of simulated sales. The assortment mixes Vietnamese-market brands and fictional CS products. Names, sizes, prices, locations and staff are illustrative. The catalog uses 74 generated package illustrations across 400 SKUs. Some flavors and pack sizes share artwork. Sample sizes and retail prices were cross-checked for selected products against Co.op Online listings for [C2](https://cooponline.vn/c2-brand.c2), [Pocari](https://cooponline.vn/pocari-brand.pocari), [Lay’s](https://cooponline.vn/lays-brand.lays), [AFC](https://cooponline.vn/afc-brand.afc) and [Oreo](https://cooponline.vn/oreo-brand.oreo). Prices are simulated, including multipack discounts.
+
+Each SKU starts with one chain-wide reorder threshold. The seed uses the highest branch average daily sales over the last 28 sample days, multiplied by 1–7 days of replenishment coverage plus a reserve of 1–3 units. Admin edits persist. This estimate is calculated once during setup.
+
+In POS, **Customer view** hides the cart, internal navigation, stock counts and SKUs for a supervised display. This uses the signed-in cashier session. Keep the device under staff control. Managers and staff receive stock warnings, while only admins can see reorder thresholds and costs in the API.
+ Orders and stock movements are recorded together in PostgreSQL. Checkout records a sale without processing a payment through an external provider.
 
 ## Run locally
 

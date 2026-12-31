@@ -10,6 +10,7 @@
     "db:seed": "node db/manage.js seed",
     "db:status": "node db/manage.js status",
     "db:verify": "node db/manage.js verify",
+    "db:localize": "node db/manage.js localize",
     "db:setup": "node db/manage.js setup",
     "test": "node --test"
   },

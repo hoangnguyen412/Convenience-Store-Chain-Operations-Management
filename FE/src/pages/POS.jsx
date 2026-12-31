@@ -1,9 +1,15 @@
+import { normalizeText } from '../utils/search';
 import { useEffect, useRef, useState } from 'react';
 import Sidebar from '../components/Sidebar';
 import ProductImage from '../components/ProductImage';
 import { apiFetch } from '../utils/api';
 
 const money = (n) => Number(n).toLocaleString('vi-VN') + ' ₫';
+
+function PackCount({ name }) {
+  const count = name.match(/(?:lốc|combo) (\d+) [^ ]+ ×/)?.[1];
+  return count ? <span className="bundle-count">×{count}</span> : null;
+}
 
 function Receipt({ receipt, onClose }) {
   const dialog = useRef(null);
@@ -48,6 +54,7 @@ export default function POS() {
   const [store, setStore] = useState('');
   const [products, setProducts] = useState([]);
   const [query, setQuery] = useState('');
+  const [customer, setCustomer] = useState(false);
   const [category, setCategory] = useState('');
   const [cart, setCart] = useState([]);
   const [showCart, setShowCart] = useState(false);
@@ -78,10 +85,10 @@ export default function POS() {
             if (!groups.has(product.category)) groups.set(product.category, []);
             groups.get(product.category).push(product);
           }
-          const ordered = [...groups.values()].flatMap((items, column) =>
+          const ordered = [...groups.values()].flatMap((items) =>
             items.map((product, i) => ({
               product,
-              rank: (i + items.length - (column % Math.min(5, items.length))) % items.length,
+              rank: (i % 2) * items.length + Math.floor(i / 2),
             })),
           );
           setProducts(ordered.sort((a, b) => a.rank - b.rank).map((entry) => entry.product));
@@ -100,7 +107,7 @@ export default function POS() {
   const matches = products.filter(
     (p) =>
       (!category || category === p.category) &&
-      (p.name + ' ' + p.sku).toLowerCase().includes(query.trim().toLowerCase()),
+      normalizeText(p.name + ' ' + p.sku).includes(normalizeText(query)),
   );
   function changeQty(product, delta) {
     if (busy) return;
@@ -108,9 +115,7 @@ export default function POS() {
     setCart((previous) => {
       const found = previous.find((p) => p.id === product.id);
       if (!found)
-        return delta > 0 && product.current_stock > 0
-          ? [...previous, { ...product, quantity: 1 }]
-          : previous;
+        return delta > 0 && product.current_stock > 0 ? [...previous, { ...product, quantity: 1 }] : previous;
       return previous
         .map((p) =>
           p.id === product.id ? { ...p, quantity: Math.min(p.quantity + delta, p.current_stock) } : p,
@@ -119,8 +124,7 @@ export default function POS() {
     });
   }
   function changeStore(event) {
-    if (cart.length && !window.confirm('Switching branches will clear the current order. Continue?'))
-      return;
+    if (cart.length && !window.confirm('Switching branches will clear the current order. Continue?')) return;
     setCart([]);
     setProducts([]);
     setError('');
@@ -161,31 +165,44 @@ export default function POS() {
   }
   return (
     <div className="app-shell">
-      <Sidebar />
+      {!customer && <Sidebar />}
       <main className="main-content sale">
         <div className="topbar">
-          <h1>Point of sale</h1>
-          <select
-            className="cs-select"
-            aria-label="Sales branch"
-            value={store}
-            disabled={busy}
-            onChange={changeStore}
+          <h1>{customer ? stores.find((s) => String(s.id) === store)?.name : 'Point of sale'}</h1>
+          <button
+            className="btn-ghost-cs"
+            disabled={busy || !store}
+            onClick={() => {
+              setCustomer(!customer);
+              setCategory('');
+              setQuery('');
+            }}
           >
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+            {customer ? 'Back to POS' : 'Customer view'}
+          </button>
+          {!customer && (
+            <select
+              className="cs-select"
+              aria-label="Sales branch"
+              value={store}
+              disabled={busy}
+              onChange={changeStore}
+            >
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-        <div className="sale-layout">
+        <div className={customer ? 'customer-display' : 'sale-layout'}>
           <section className="catalog">
             <input
               className="search-input"
               type="search"
               ref={search}
-              placeholder="Search by product name or SKU"
+              placeholder={customer ? 'Search products' : 'Search by product name or SKU'}
               aria-label="Search products"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -215,6 +232,20 @@ export default function POS() {
             ) : (
               <div className="product-grid">
                 {matches.map((p) => {
+                  if (customer)
+                    return (
+                      <article key={p.id} className="product">
+                        <span className="pack-stage">
+                          <PackCount name={p.name} />
+                          <ProductImage product={p} />
+                        </span>
+                        <b>{p.name}</b>
+                        <span className="price-row">
+                          <strong>{money(p.price)}</strong>
+                          {!p.current_stock && <small>Sold out</small>}
+                        </span>
+                      </article>
+                    );
                   const count = cart.find((item) => item.id === p.id)?.quantity || 0;
                   return (
                     <button
@@ -225,6 +256,7 @@ export default function POS() {
                       onClick={() => changeQty(p, 1)}
                     >
                       <span className="pack-stage">
+                        <PackCount name={p.name} />
                         <ProductImage product={p} />
                         {count > 0 && <span className="quantity">{count}</span>}
                       </span>
@@ -242,86 +274,90 @@ export default function POS() {
               </div>
             )}
           </section>
-          <button
-            className="cart-toggle btn-primary-cs"
-            aria-expanded={showCart}
-            onClick={() => setShowCart(!showCart)}
-          >
-            {showCart ? 'Back to products' : 'View order'} ({items}) <span>{money(total)}</span>
-          </button>
-          <aside className={'cart cs-card' + (showCart ? ' expanded' : '')} aria-label="Current order">
-            <div className="panel-title">
-              <h2>Current order</h2>
-              {items > 0 && (
-                <button
-                  className="text-action"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm('Clear this order?')) {
-                      setCart([]);
-                      setError('');
-                    }
-                  }}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            <div className="cart-lines">
-              {!cart.length && (
-                <div className="empty">
-                  <b>Your order is empty</b>
-                  <small>Select a product to add it here.</small>
-                </div>
-              )}
-              {cart.map((p) => (
-                <div key={p.id} className="cart-line">
-                  <ProductImage product={p} />
-                  <div>
-                    <b>{p.name}</b>
-                    <small>{money(p.price)} each</small>
-                    <div className="stepper">
-                      <button
-                        disabled={busy}
-                        aria-label={'Decrease ' + p.name}
-                        onClick={() => changeQty(p, -1)}
-                      >
-                        −
-                      </button>
-                      <span>{p.quantity}</span>
-                      <button
-                        disabled={busy || p.quantity >= p.current_stock}
-                        aria-label={'Increase ' + p.name}
-                        onClick={() => changeQty(p, 1)}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                  <div>
-                    <b>{money(p.price * p.quantity)}</b>
+          {!customer && (
+            <>
+              <button
+                className="cart-toggle btn-primary-cs"
+                aria-expanded={showCart}
+                onClick={() => setShowCart(!showCart)}
+              >
+                {showCart ? 'Back to products' : 'View order'} ({items}) <span>{money(total)}</span>
+              </button>
+              <aside className={'cart cs-card' + (showCart ? ' expanded' : '')} aria-label="Current order">
+                <div className="panel-title">
+                  <h2>Current order</h2>
+                  {items > 0 && (
                     <button
                       className="text-action"
                       disabled={busy}
-                      onClick={() => changeQty(p, -p.quantity)}
+                      onClick={() => {
+                        if (window.confirm('Clear this order?')) {
+                          setCart([]);
+                          setError('');
+                        }
+                      }}
                     >
-                      Remove
+                      Clear
                     </button>
-                  </div>
+                  )}
                 </div>
-              ))}
-            </div>
-            <div className="cart-summary">
-              <div className="between" aria-live="polite">
-                <span>Total ({items})</span>
-                <strong>{money(total)}</strong>
-              </div>
-              {error && <p role="alert">{error}</p>}
-              <button className="btn-primary-cs" disabled={busy || !cart.length} onClick={checkout}>
-                {busy ? 'Processing…' : 'Checkout'}
-              </button>
-            </div>
-          </aside>
+                <div className="cart-lines">
+                  {!cart.length && (
+                    <div className="empty">
+                      <b>Your order is empty</b>
+                      <small>Select a product to add it here.</small>
+                    </div>
+                  )}
+                  {cart.map((p) => (
+                    <div key={p.id} className="cart-line">
+                      <ProductImage product={p} />
+                      <div>
+                        <b>{p.name}</b>
+                        <small>{money(p.price)} each</small>
+                        <div className="stepper">
+                          <button
+                            disabled={busy}
+                            aria-label={'Decrease ' + p.name}
+                            onClick={() => changeQty(p, -1)}
+                          >
+                            −
+                          </button>
+                          <span>{p.quantity}</span>
+                          <button
+                            disabled={busy || p.quantity >= p.current_stock}
+                            aria-label={'Increase ' + p.name}
+                            onClick={() => changeQty(p, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <b>{money(p.price * p.quantity)}</b>
+                        <button
+                          className="text-action"
+                          disabled={busy}
+                          onClick={() => changeQty(p, -p.quantity)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="cart-summary">
+                  <div className="between" aria-live="polite">
+                    <span>Total ({items})</span>
+                    <strong>{money(total)}</strong>
+                  </div>
+                  {error && <p role="alert">{error}</p>}
+                  <button className="btn-primary-cs" disabled={busy || !cart.length} onClick={checkout}>
+                    {busy ? 'Processing…' : 'Checkout'}
+                  </button>
+                </div>
+              </aside>
+            </>
+          )}
         </div>
         {receipt && (
           <Receipt

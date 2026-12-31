@@ -211,3 +211,4 @@ __marimo__/
 # Backend env (explicit)
 node_modules/
 backend/.env
+.local-backups/

@@ -645,7 +645,7 @@ button:disabled {
   flex-direction: column;
   align-items: stretch;
 }
-.product:hover:not(:disabled),
+button.product:hover:not(:disabled),
 .product[data-selected='true'] {
   border-color: #599577;
   box-shadow: 0 2px 9px #133d2912;
@@ -1064,14 +1064,15 @@ button:disabled {
     flex: 1 0 58%;
     font-size: 14px;
   }
-  .compact:not(.alert-list) td:nth-last-child(2),
+  .compact:not(.alert-list, .readonly) td:nth-last-child(2),
+  .compact.readonly td:last-child,
   .alert-list td:last-child {
     order: -1;
   }
   .compact td:nth-child(2) {
     flex-basis: 100%;
   }
-  .compact:not(.alert-list) td:last-child {
+  .compact:not(.alert-list, .readonly) td:last-child {
     flex-basis: 100%;
   }
   .compact td:before {
@@ -1083,8 +1084,7 @@ button:disabled {
   .alert-list td:nth-child(3):before {
     content: 'Stock ';
   }
-  .sku-list td:nth-child(5):before,
-  .alert-list td:nth-child(4):before {
+  .compact td.threshold-cell:before {
     content: 'Threshold ';
   }
   .branch-list td:nth-child(3):before {
@@ -1151,4 +1151,33 @@ button:disabled {
     font-size: 12px;
     gap: 8px;
   }
+}
+
+.sale .topbar h1 {
+  margin-right: auto;
+}
+.pack-stage .pack {
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.pack-stage .pack > span {
+  min-width: 0;
+  min-height: 0;
+}
+.product b {
+  line-height: 1.4;
+}
+
+.bundle-count {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pine);
+  background: #fffdf4;
+  padding: 2px 6px;
+  border: 1px solid #dbdfd0;
+  border-radius: 6px;
+  z-index: 1;
 }

@@ -97,7 +97,7 @@ export default function Dashboard() {
                     </span>
                   </div>
                 ))}
-                {data && !data.alerts.length && <p>All products are above threshold.</p>}
+                {data && !data.alerts.length && <p>No items need restocking.</p>}
               </section>
             </div>
             <section className="cs-card table-panel">

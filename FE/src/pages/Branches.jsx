@@ -47,15 +47,15 @@ export default function Branches() {
       <Sidebar />
       <main className="main-content">
         <div className="topbar">
-          <div className="topbar-left"><h1>Branches</h1><p>Manage all store locations</p></div>
+          <div className="topbar-left"><h1>Branches</h1><p>{branches.filter(b => b.status === 'active').length} active locations</p></div>
           <button className="btn-primary-cs" onClick={openAdd}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+
             New Branch
           </button>
         </div>
 
         <div className="cs-card" style={{ padding: 0, overflow: 'hidden' }}>
-          <table className="cs-table">
+          <table className="cs-table compact branch-list">
             <thead><tr><th>Branch Name</th><th>Address</th><th>Manager</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {branches.length === 0 ? (
@@ -85,7 +85,7 @@ export default function Branches() {
       <div className="modal fade" ref={modalRef} tabIndex="-1">
         <div className="modal-dialog">
           <div className="modal-content">
-            <div className="modal-header"><h5 className="modal-title">{editingId ? 'Edit Branch' : 'New Branch'}</h5><button type="button" className="btn-close" data-bs-dismiss="modal"></button></div>
+            <div className="modal-header"><h5 className="modal-title">{editingId ? 'Edit Branch' : 'New Branch'}</h5><button type="button" aria-label="Close" className="btn-close" data-bs-dismiss="modal"></button></div>
             <form onSubmit={handleSubmit}>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div><label className="form-label">Branch Name</label><input className="form-control" value={form.name} onChange={e => setForm(f=>({...f,name:e.target.value}))} required /></div>

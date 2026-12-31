@@ -1,12 +1,15 @@
+import Brand from '../components/Brand';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { API_BASE_URL, setToken } from '../utils/api';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { API_BASE_URL, setSession } from '../utils/api';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const { state } = useLocation();
   const navigate = useNavigate();
 
   async function handleSubmit(e) {
@@ -16,13 +19,14 @@ export default function Login() {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (res.ok && data.token) {
-        setToken(data.token);
-        navigate('/dashboard');
+        setSession(data);
+        navigate(data.user.role === 'staff' ? '/pos' : '/dashboard');
       } else {
         setError(data.error || data.message || 'Invalid credentials');
       }
@@ -34,53 +38,49 @@ export default function Login() {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div className="login-logo">CS Chain</div>
-        <div className="login-sub">Store Operations Management</div>
-
+    <main className="sign-in">
+      <div className="login-form">
+        <Brand />
         <form onSubmit={handleSubmit}>
-          <div className="mb-3">
-            <label className="form-label">Email</label>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="demo"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="mb-4">
-            <label className="form-label">Password</label>
-            <input
-              type="password"
-              className="form-control"
-              placeholder="••••••••"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          {error && (
-            <div style={{ background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)', borderRadius: 8, padding: '0.6rem 0.875rem', fontSize: '0.85rem', color: 'var(--danger)', marginBottom: '1rem' }}>
-              {error}
-            </div>
+          <h1>Welcome back</h1>
+          <p>Sign in to manage your store.</p>
+          {state?.passwordChanged && (
+            <p role="status">Password changed. Sign in with your new password.</p>
           )}
-          <button
-            type="submit"
-            className="btn-primary-cs"
-            style={{ width: '100%', justifyContent: 'center', padding: '0.65rem' }}
-            disabled={loading}
-          >
-            {loading ? 'Signing in…' : 'Sign In'}
+          <label htmlFor="email">Email address</label>
+          <input
+            id="email"
+            className="form-control"
+            type="email"
+            placeholder="you@company.com"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <label htmlFor="password">Password</label>
+          <div className="password-field">
+            <input
+              id="password"
+              className="form-control"
+              type={visible ? 'text' : 'password'}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button type="button" className="text-action" onClick={() => setVisible(!visible)}>
+              {visible ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" className="btn-primary-cs" disabled={loading}>
+            {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-
-        <div style={{ textAlign: 'center', marginTop: '1.25rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-          Demo: <strong style={{ color: 'var(--accent)' }}>demo</strong> / <strong style={{ color: 'var(--accent)' }}>demo</strong>
-        </div>
       </div>
-    </div>
+      <img src="/storefront.png" className="storefront" alt="" />
+    </main>
   );
 }

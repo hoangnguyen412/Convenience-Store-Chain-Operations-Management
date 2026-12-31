@@ -27,7 +27,7 @@ export default function Employees() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    const email = form.full_name.replace(/\s+/g,'.').toLowerCase() + '@cschain.vn';
+    const email = form.full_name.replace(/\s+/g,'.').toLowerCase() + '@example.test';
     try {
       const r = editingId
         ? await apiFetch(`/employees/${editingId}`, { method:'PUT', body:JSON.stringify(form) })
@@ -53,21 +53,21 @@ export default function Employees() {
       <Sidebar />
       <main className="main-content">
         <div className="topbar">
-          <div className="topbar-left"><h1>Employees</h1><p>Staff management across all branches</p></div>
-          <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-            <select className="cs-select" value={filterStore} onChange={e => setFilterStore(e.target.value)}>
+          <div className="topbar-left"><h1>Employees</h1><p>{filtered.length} team members</p></div>
+          <div className="employee-controls">
+            <select className="cs-select" aria-label="Filter employees by branch" value={filterStore} onChange={e => setFilterStore(e.target.value)}>
               <option value="all">All Stores</option>
               {stores.map(s => <option key={s.id||s.name} value={s.name}>{s.name}</option>)}
             </select>
             <button className="btn-primary-cs" onClick={() => { setEditingId(null); setForm({ full_name:'', role:'staff', shift:'morning', store_name: stores[0]?.name||'' }); bsModal.current?.show(); }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+
               Add Employee
             </button>
           </div>
         </div>
 
         <div className="cs-card" style={{ padding:0, overflow:'hidden' }}>
-          <table className="cs-table">
+          <table className="cs-table compact employee-list">
             <thead><tr><th>Name</th><th>Role</th><th>Store</th><th>Shift</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {filtered.length === 0 ? (
@@ -76,7 +76,7 @@ export default function Employees() {
                 const active = emp.is_active === true;
                 return (
                   <tr key={emp.id} className={active ? '' : 'dim-row'}>
-                    <td style={{ fontWeight:600 }}>{emp.full_name}</td>
+                    <td style={{ fontWeight:600 }}>{emp.full_name}<small>{emp.email}</small></td>
                     <td><span className={emp.role === 'manager' ? 'badge-manager' : 'badge-staff'}>{emp.role}</span></td>
                     <td style={{ color:'var(--text-muted)' }}>{emp.store_name||'—'}</td>
                     <td style={{ color:'var(--text-muted)', textTransform:'capitalize' }}>{emp.shift||'—'}</td>
@@ -95,7 +95,7 @@ export default function Employees() {
 
       <div className="modal fade" ref={modalRef} tabIndex="-1">
         <div className="modal-dialog"><div className="modal-content">
-          <div className="modal-header"><h5 className="modal-title">{editingId ? 'Edit Employee' : 'New Employee'}</h5><button type="button" className="btn-close" data-bs-dismiss="modal"></button></div>
+          <div className="modal-header"><h5 className="modal-title">{editingId ? 'Edit Employee' : 'New Employee'}</h5><button type="button" aria-label="Close" className="btn-close" data-bs-dismiss="modal"></button></div>
           <form onSubmit={handleSubmit}>
             <div className="modal-body" style={{ display:'flex', flexDirection:'column', gap:'1rem' }}>
               <div><label className="form-label">Full Name</label><input className="form-control" value={form.full_name} onChange={e=>setForm(f=>({...f,full_name:e.target.value}))} required /></div>

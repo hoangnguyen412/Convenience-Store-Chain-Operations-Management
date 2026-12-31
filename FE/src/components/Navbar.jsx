@@ -1,11 +1,11 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { removeToken } from '../utils/api';
+import { endSession } from '../utils/api';
 
-export default function Navbar({ activePage }) {
+export default function Navbar() {
   const navigate = useNavigate();
 
-  function handleLogout() {
-    removeToken();
+  async function handleLogout() {
+    await endSession();
     navigate('/');
   }
 

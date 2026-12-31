@@ -1,48 +1,18 @@
-# CS Chain — React Frontend
+# CS Chain web client
 
-Vite + React + Bootstrap 5. Convert từ HTML/CSS/JS thuần.
+Follow the [project setup](../README.md) to prepare the API and database. Run these commands from the repository root.
 
-## Cấu trúc thư mục
-
-```
-src/
-├── App.jsx              ← Router chính (6 routes)
-├── main.jsx
-├── index.css
-├── components/
-│   └── Navbar.jsx       ← Navbar dùng chung
-├── pages/
-│   ├── Login.jsx
-│   ├── Dashboard.jsx    ← KPI cards + Chart.js bar chart
-│   ├── Branches.jsx     ← CRUD + toggle active
-│   ├── Inventory.jsx    ← CRUD + restock
-│   ├── Employees.jsx    ← CRUD + filter by store
-│   └── Reports.jsx      ← Daily/Weekly/Monthly + line chart
-└── utils/
-    └── api.js           ← apiFetch() helper với JWT auth
+```powershell
+npm.cmd --prefix FE ci
+npm.cmd --prefix FE run dev
 ```
 
-## Chạy local
+Open [localhost:5173](http://localhost:5173). The default API URL is `http://localhost:3001/api`. To override it, set `VITE_API_URL` in `FE/.env` and restart Vite. Keep database credentials and JWT secrets in the backend only.
 
-```bash
-cp .env.example .env      # sửa VITE_API_URL nếu cần
-npm install
-npm run dev               # → http://localhost:5173
-```
+## Account access
 
-Demo offline: login bằng `demo` / `demo`
+The header shows pages available to the signed-in role. Express enforces permissions. **Change password** requires the current password and a different new password of at least 12 characters and at most 72 UTF-8 bytes. Sign in again after saving. Finish checkout before changing passwords because the cart is held in memory.
 
-## Deploy lên Vercel
+## Checks
 
-1. Push folder này lên GitHub
-2. Vercel → Import project → chọn repo
-3. Framework Preset: Vite
-4. Root Directory: `cs-chain-react` (nếu để trong subfolder)
-5. Environment Variables: thêm VITE_API_URL = URL backend Render.com
-6. Click Deploy
-
-## Kết nối Backend
-
-Tất cả API call dùng apiFetch() trong src/utils/api.js.
-Token JWT lưu trong localStorage key "token".
-Nếu backend trả 401 → tự redirect về trang login.
+Run `npm.cmd --prefix FE run lint` and `npm.cmd --prefix FE run build`. Vite writes the production bundle to `FE/dist/`.

@@ -15,31 +15,8 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const store = scope(req, req.body?.store_id);
   const items = req.body?.items;
-  if (!store || !Array.isArray(items) || !items.length) fail(400, 'Store and items required');
-  const quantities = new Map();
-  for (const item of items) {
-    const id = positive(item?.product_id);
-    quantities.set(id, positive((quantities.get(id) || 0) + positive(item.quantity)));
-  }
   const order = await transaction(async (client) => {
-    const lines = [];
-    let total = 0;
-    // Acquire inventory locks in product order for concurrent multi-item sales.
-    for (const id of [...quantities.keys()].sort((a, b) => a - b)) {
-      const qty = quantities.get(id);
-      const {
-        rows: [row],
-      } = await client.query(
-        `UPDATE inventory i SET current_stock=i.current_stock-$1,updated_at=now()
-     FROM products p,stores s WHERE i.product_id=p.id AND i.store_id=s.id AND s.is_active
-     AND p.id=$2 AND s.id=$3 AND i.current_stock>=$1 RETURNING p.price`,
-        [qty, id, store],
-      );
-      if (!row) fail(409, 'Insufficient stock or unavailable item');
-      total += qty * row.price;
-      lines.push({ id, qty, price: row.price });
-    }
-    if (!Number.isSafeInteger(total)) fail(400, 'Invalid total');
+    const { lines, total, deductions } = await require('./stock').sale(client, store, items);
     const {
       rows: [created],
     } = await client.query(
@@ -48,15 +25,12 @@ router.post('/', async (req, res) => {
     );
     for (const line of lines) {
       await client.query(
-        'INSERT INTO order_items(order_id,product_id,quantity,unit_price) VALUES ($1,$2,$3,$4)',
-        [created.id, line.id, line.qty, line.price],
-      );
-      await client.query(
-        `INSERT INTO stock_movements(store_id,product_id,order_id,created_by,kind,quantity)
-       VALUES ($1,$2,$3,$4,'sale',$5)`,
-        [store, line.id, created.id, req.user.id, -line.qty],
+        'INSERT INTO order_items(order_id,product_id,quantity,unit_price,allocation) VALUES ($1,$2,$3,$4,$5)',
+        [created.id, line.id, line.qty, line.price, line],
       );
     }
+    for (const [id, qty] of deductions)
+      await require('./stock').move(client, store, id, -qty, req.user.id, 'sale', created.id);
     await audit(client, req.user.id, 'order:' + created.id);
     return { ...created, total_amount: total };
   });

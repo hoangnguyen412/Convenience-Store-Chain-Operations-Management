@@ -93,6 +93,25 @@ test('Phase 1 on a fresh local PostgreSQL database', { skip: !process.env.TEST_D
   await call('/orders', 201, staff, { store_id: 1, items: [line] });
   assert.equal((await call('/products/' + product.id, 200, staff)).current_stock, product.current_stock + 1);
   await call('/orders', 200, staff);
+  const work=(path,body,user=admin,status=200)=>call('/work/'+path,status,user,body);
+  const supplier=await work('suppliers',{name:'Local',contact:'Office',lead_days:1});
+  const offer=await work('offers',{supplier_id:supplier.id,product_id:1,cost:6200});
+  const po=await work('purchasing',{supplier_id:supplier.id,store_id:1},manager);
+  const poAction=(action,body={},user=admin,status=200)=>work('purchasing',{id:po.id,action,...body},user,status);
+  const purchaseLine=await poAction('add',{offer_id:offer.id,quantity:5});
+  await poAction('pending');await poAction('approved',{},manager,403);await poAction('approved');await poAction('ordered');
+  for(const [accepted,expiry] of [[3,'2099-02-01'],[2,'2099-01-01']])await poAction('receive',{accepted,expiry,made:'2024-01-01',line_id:purchaseLine.id,code:expiry});
+  await call('/orders',201,staff,{store_id:1,items:[{product_id:1,quantity:3}]});
+  const wh=await work('warehouse',undefined,manager);
+  assert.equal(wh.lots.length,1);assert.equal(wh.lots[0].remaining,2);
+  const transfer=await work('transfers',{store_id:1,destination:2,product_id:1,quantity:1});
+  for(const action of ['approve','ship','receive'])await work('transfers',{id:transfer.id,action,received:1});
+  await work('transfers',{id:transfer.id,action:'receive',received:1},admin,409);
+  await work('packs',{id:2,base_id:1,factor:6});
+  const first=await call('/products/1',200,manager);
+  await call('/orders',201,staff,{store_id:1,items:[{product_id:2,quantity:1},line]});
+  assert.equal((await call('/products/1',200,manager)).current_stock,first.current_stock-7);
+  await work('purchasing');
   const expired = require('jsonwebtoken').sign(
     { sub: String(staff.user.id), sid: require('jsonwebtoken').decode(staff.token).sid },
     process.env.JWT_SECRET,

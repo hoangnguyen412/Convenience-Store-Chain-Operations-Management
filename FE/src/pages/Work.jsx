@@ -69,11 +69,13 @@ export default function Work(){
  const {page}=useParams();
  const [data,setData]=useState(null),[error,setError]=useState(''),[status,setStatus]=useState(''),[revision,setRevision]=useState(0);
  const [editor,setEditor]=useState(null),[query,setQuery]=useState(''),[filters]=useState('');
- const role=getRole();
+ const [printRow,setPrintRow]=useState(null);
+ const role=getRole(),admin=role==='admin';
+ const [options,setOptions]=useState({stores:[],products:[]});
  const reload=()=>setRevision(n=>n+1);
  useEffect(()=>{
  let live=true;
- request(page+filters).then((d)=>{if(live){setData(d);setError('')}}).catch(e=>{if(live)setError(e.message)});
+ Promise.all([request(page+filters),request('options')]).then(([d,o])=>{if(live){setOptions(o);setData(d);setError('')}}).catch(e=>{if(live)setError(e.message)});
  return()=>{live=false};
  },[page,revision,filters]);
  function action(label,path,fields={},fixed={},initial={},note){
@@ -105,6 +107,38 @@ export default function Work(){
  }catch(err){setError(err.message)}
  }
  function content(d){
+const stores=options.stores,products=options.products;
+ if(page==='purchasing'){
+ const supplierFields={name:'text',contact:'text',tax_code:'text?',address:'text?',lead_days:'number',active:'checkbox'};
+ const suppliers=d.suppliers.filter(s=>s.active);
+ return <>
+ {table('Purchase orders',d.purchases,'id supplier branch state created_at',r=>{
+ const transition=(label,step)=>action(label,page,{},{id:r.id,action:step});
+ if(r.state==='draft')return <>{action('Add item',page,{offer_id:d.offers.filter(o=>o.supplier_id===r.supplier_id).map(o=>({id:o.id,name:o.product+' · '+o.cost+' VND'})),quantity:'number',discount:'number'},{id:r.id,action:'add'},{discount:0},'Discount is a percentage per unit.')}{transition('Submit','pending')}</>;
+ if(r.state==='pending'&&admin)return <>{transition('Approve','approved')}{transition('Reject','rejected')}</>;
+ if(r.state==='approved')return transition('Mark ordered','ordered');
+ },action('New order',page,{store_id:stores,supplier_id:suppliers}))}
+ {table('Order lines',d.lines,'purchase_id product state quantity received unit_cost discount',r=>['ordered','partial'].includes(r.state)&&r.received<r.quantity&&action('Receive',page,{code:'text',made:'date',expiry:'date',accepted:'number',damaged:'number',notes:'text?'},{action:'receive',id:r.purchase_id,line_id:r.id},{accepted:r.quantity-r.received,damaged:0},'Only accepted units enter inventory. Damaged goods remain outstanding.'))}
+ {table('Goods receipts',d.receipts,'id purchase_id branch supplier product accepted damaged code expiry notes created_at',r=><button className="btn-ghost-cs" onClick={()=>setPrintRow(r)}>Print</button>)}
+ {table('Suppliers',d.suppliers,'id name contact address tax_code lead_days active',admin?r=>action('Edit','suppliers',supplierFields,{id:r.id},r):null,admin&&action('Add supplier','suppliers',supplierFields,{},{active:true,lead_days:2}))}
+ {table('Supplier pricing',d.offers,'supplier product cost',null,admin&&action('Set price','offers',{supplier_id:suppliers,product_id:products,cost:'number'}))}
+ </>;
+ }
+ if(page==='warehouse'){
+ const base={store_id:stores,product_id:products};
+ return <>
+ {table('Stock exceptions',d.levels,'product branch available current_stock status suggested'+(admin?' minimum maximum safety lead_days threshold':''),null,admin&&action('Set stock policy','policies',{...base,minimum:'number',maximum:'number',safety:'number',lead_days:'number'}))}
+ {table('Lots & expiry',d.lots,'code product branch remaining made expiry days_left',r=>action('Discard','waste',{quantity:'number',reason:'text'},{id:r.id},{},r.days_left<0?'Expired':r.days_left+' days remaining'))}
+ {table('Transfers',d.transfers,'id source target product quantity state received reason created_at',r=>{
+ const step=(label,actionName)=>action(label,'transfers',{},{id:r.id,action:actionName});
+ if(r.state==='requested'&&admin)return <>{step('Approve','approve')}{step('Reject','reject')}</>;
+ if(r.state==='approved'&&stores.some(s=>s.id===r.store_id))return step('Ship','ship');
+ if(r.state==='in transit'&&stores.some(s=>s.id===r.destination))return action('Receive','transfers',{received:'number',reason:'text?'},{id:r.id,action:'receive'},{received:r.quantity});
+ },action('Request transfer','transfers',{...base,destination:d.destinations,quantity:'number'}))}
+ {table('Stock counts',d.counts,'id branch product expected actual variance variance_value reason state',r=>r.state==='open'?action('Count','counts',{actual:'number',reason:'text'},{id:r.id}):admin&&r.state==='pending'&&<>{action('Approve','counts',{},{id:r.id,action:'approve'})}{action('Reject','counts',{},{id:r.id,action:'reject'})}</>,action('Open count','counts',base))}
+ </>;
+ }
+
  if(page==='profile')return <>
  <div className="cs-card work-profile">{d.profile.avatar&&<img src={d.profile.avatar} alt="Avatar"/>}<div><h2>{d.profile.full_name}</h2>{d.profile.email} · {d.profile.phone} · {role}</div>
  {action('Edit profile','profile',{full_name:'text',email:'email',phone:'tel?',avatar:'image',password:'password?'},{},d.profile,'Enter your password only when changing email.')}</div>
@@ -120,7 +154,7 @@ export default function Work(){
  <div className="work-actions">{action('New product',page,fields,{},{active:true,unit:'piece',stock_threshold:5,cost:0})}
  <label className="btn-ghost-cs">Import CSV<input hidden type="file" accept=".csv" onChange={upload}/></label>
  <button className="text-action" onClick={()=>exportCsv('template',[{sku:'',name:'',barcode:'',category:'',price:'',cost:'',unit:''}])}>CSV template</button></div>
- {table('Products',d.products,'name sku price unit active barcode category brand cost stock_threshold description',r=><>{action('Edit',page,fields,{id:r.id},r)}</>)}
+ {table('Products',d.products,'name sku price unit active barcode category brand cost stock_threshold description',r=><>{action('Edit',page,fields,{id:r.id},r)}{!r.base_id&&action('Link pack','packs',{base_id:options.products.filter(p=>p.id!==r.id),factor:'number'},{id:r.id},{},'Permanently convert stock at all branches to loose units. Verify product and quantity first.')}</>)}
  {['categories','brands'].map(k=>table(title(k),d[k],'name',r=>action('Rename',k,{name:'text'},{id:r.id},r),action('Add',k,{name:'text'})))}
  {table('Price history',d.history,'name before_price after_price full_name changed_at')}</>;
  }
@@ -130,6 +164,7 @@ export default function Work(){
  <div className="topbar"><h1>{title(page)}</h1><input className="search-input" type="search" aria-label="Filter records" placeholder="Filter records…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
  {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
  {data?content(data):!error&&<p>Loading…</p>}
+ {printRow&&<div className="print-sheet"><h2>CS Chain · Goods receipt #{printRow.id}</h2>{Object.entries(printRow).map(([k,v])=><p key={k}>{title(k)} · {render(v,k)}</p>)}<button className="btn-primary-cs" onClick={()=>window.print()}>Print / PDF</button><button className="btn-ghost-cs" onClick={()=>setPrintRow(null)}>Close</button></div>}
  {editor&&<Editor config={editor} close={()=>setEditor(null)} save={save}/>}
  </main></div>
 }

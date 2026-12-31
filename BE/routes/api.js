@@ -17,8 +17,8 @@ router.get('/dashboard', allow('admin', 'manager'), async (req, res) => {
     `SELECT
  (SELECT count(*)::int FROM stores WHERE is_active AND ($1::int IS NULL OR id=$1)) AS "totalStores",
  (SELECT count(*)::int FROM products) AS "totalProducts",
- (SELECT count(*)::int FROM inventory i JOIN products p ON p.id=i.product_id JOIN stores s ON s.id=i.store_id
- WHERE s.is_active AND i.current_stock<=p.stock_threshold AND ($1::int IS NULL OR i.store_id=$1)) AS "lowStockCount"`,
+ (SELECT count(*)::int FROM stock_levels i JOIN products p ON p.id=i.product_id JOIN stores s ON s.id=i.store_id
+ WHERE s.is_active AND p.active AND p.base_id IS NULL AND i.available<=i.threshold AND ($1::int IS NULL OR i.store_id=$1)) AS "lowStockCount"`,
     [store],
   );
   const weekly_sales = await sales('daily', store);

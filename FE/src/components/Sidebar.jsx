@@ -18,6 +18,7 @@ export default function Sidebar() {
   const drawer = useRef(null);
   const groups = {
     Operations: links,
+    Supply:[['/work/purchasing','Purchasing'],['/work/warehouse','Warehouse']],
     Management: [
       ['/work/catalog', 'Product catalog'],
       ['/work/accounts', 'Accounts'],

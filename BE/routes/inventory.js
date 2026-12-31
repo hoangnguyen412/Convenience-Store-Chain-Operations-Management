@@ -2,9 +2,10 @@ const router = require('express').Router();
 const { randomUUID } = require('node:crypto');
 const { pool, transaction } = require('../data/supabase');
 const { allow, positive, scope, fail, audit } = require('../middleware/auth');
-const catalog = `SELECT p.*,c.name category,p.stock_threshold AS threshold,coalesce(sum(i.current_stock),0)::int current_stock
+const catalog = `SELECT p.*,c.name category,coalesce(max(i.threshold),p.stock_threshold) AS threshold,
+ coalesce(sum(i.available/p.factor),0)::int current_stock
  FROM products p JOIN categories c ON p.category_id=c.id
- LEFT JOIN inventory i ON p.id=i.product_id AND ($1::int IS NULL OR i.store_id=$1)
+ LEFT JOIN stock_levels i ON coalesce(p.base_id,p.id)=i.product_id AND ($1::int IS NULL OR i.store_id=$1)
  WHERE ($2::int IS NULL OR p.id=$2) GROUP BY p.id,c.name ORDER BY p.id`;
 function status(row, role) {
   const result = {
@@ -26,9 +27,9 @@ router.get(['/products', '/products/:id'], async (req, res) => {
 });
 router.get('/inventory/alerts', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT p.*,c.name category,p.stock_threshold AS threshold,i.current_stock,i.store_id,s.name store_name
- FROM inventory i JOIN products p ON i.product_id=p.id JOIN categories c ON c.id=p.category_id JOIN stores s ON s.id=i.store_id
- WHERE s.is_active AND i.current_stock<=p.stock_threshold AND ($1::int IS NULL OR i.store_id=$1) ORDER BY i.store_id,p.id`,
+    `SELECT p.*,c.name category,i.threshold,i.available current_stock,i.store_id,s.name store_name
+ FROM stock_levels i JOIN products p ON i.product_id=p.id JOIN categories c ON c.id=p.category_id JOIN stores s ON s.id=i.store_id
+ WHERE s.is_active AND p.active AND p.base_id IS NULL AND i.available<=i.threshold AND ($1::int IS NULL OR i.store_id=$1) ORDER BY i.store_id,p.id`,
     [scope(req, req.query.store_id)],
   );
   res.json({ alerts: rows.map((row) => status(row, req.user.role)), count: rows.length });
@@ -41,6 +42,7 @@ router.get('/inventory/receipts', allow('admin', 'manager'), async (req, res) =>
   res.json(rows);
 });
 async function receive(client, storeId, id, qty, userId) {
+  await require('./stock').lock(client, storeId, id);
   if (!storeId) fail(400, 'Choose a store');
   const result = await client.query(
     `UPDATE inventory SET current_stock=current_stock+$1,updated_at=now()
@@ -59,7 +61,7 @@ async function save(req, res) {
   const id = req.params.id ? positive(req.params.id) : null;
   const { name, sku, category, price, threshold, current_stock, store_id } = req.body || {};
   const product = await transaction(async (client) => {
-    await client.query("SELECT set_config('retail.actor',$1,true)",[String(req.user.id)]);
+    await client.query("SELECT set_config('retail.actor',$1,true)", [String(req.user.id)]);
     let categoryId;
     if (category) {
       const result = await client.query(
@@ -81,7 +83,9 @@ async function save(req, res) {
     if (!result.rowCount) fail(404, 'Product not found');
     const productId = result.rows[0].id;
     if (!id) {
-      await client.query('INSERT INTO inventory(store_id,product_id) SELECT id,$1 FROM stores', [productId]);
+      await client.query('INSERT INTO inventory(store_id,product_id) SELECT id,$1 FROM stores', [
+        productId,
+      ]);
       if (current_stock) await receive(client, scope(req, store_id), productId, current_stock, req.user.id);
     }
     await audit(client, req.user.id, 'product:' + productId + ':' + req.method);

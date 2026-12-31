@@ -34,6 +34,8 @@ app.get('/api/media/:id', async (req, res) => {
 app.use('/api', authenticate);
 require('./routes/accounts');
 require('./routes/catalog');
+require('./routes/warehouse');
+require('./routes/purchasing');
 app.use('/api/work', require('./routes/work').router);
 app.use('/api/employees', allow('admin', 'manager'), require('./routes/employees'));
 app.use('/api/branches', allow('admin'), require('./routes/branches'));

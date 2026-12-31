@@ -9,7 +9,7 @@ function fail(status, message) {
 function sign(user, id) {
   return jwt.sign({ sub: String(user.id), sid: id }, secret, { expiresIn: '15m', algorithm: 'HS256' });
 }
-const validUser = `SELECT u.id,u.email,u.full_name AS name,u.role,u.store_id
+const validUser = `SELECT u.id,u.must_change,u.email,u.full_name AS name,u.role,u.store_id
  FROM users u LEFT JOIN stores s ON s.id=u.store_id
  WHERE u.is_active AND (u.role='admin' OR s.is_active)`;
 function getClaims(req, ignoreExpiration = false) {
@@ -33,6 +33,7 @@ async function authenticate(req, res, next) {
     [claims.sub, claims.sid],
   );
   if (!user) fail(401, 'Session expired');
+  if(user.must_change && !(req.baseUrl==='/api/auth'&&req.path==='/password'))fail(403,'Change your temporary password first');
   req.user = user;
   req.sessionId = claims.sid;
   next();

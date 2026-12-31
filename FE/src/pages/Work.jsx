@@ -1,0 +1,135 @@
+import {useState,useEffect,useRef} from 'react';
+import {useParams} from 'react-router-dom';
+import Papa from 'papaparse';
+import Sidebar from '../components/Sidebar';
+import ProductImage from '../components/ProductImage';
+import {apiFetch,getRole} from '../utils/api';
+import {normalizeText} from '../utils/search';
+import './work.css';
+
+async function request(path,body){
+ const r=await apiFetch('/work/'+path,body===undefined?{}:{method:'POST',body:JSON.stringify(body)});
+ const data=await r.json();
+ if(!r.ok)throw Error(data.message||'Request failed');
+ return data;
+}
+function title(key){return key.replaceAll('_',' ').replace(/ id$/,'').replace(/^./,c=>c.toUpperCase())}
+function exportCsv(name,rows){
+ const url=URL.createObjectURL(new Blob(['\ufeff',Papa.unparse(rows,{escapeFormulae:true})],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function render(val,key){
+ if(val==null)return '—';
+ if(typeof val==='boolean')return val?'Yes':'No';
+ if(typeof val==='object')return <details><summary>Details</summary><pre>{JSON.stringify(val,null,2)}</pre></details>;
+ if(typeof val==='string'&&/^\d{4}-\d\d-\d\dT/.test(val))return new Date(val).toLocaleString('en-GB');
+ if(/price|amount|cost|cash|balance|spend|total|paid|refund_value|revenue|difference/.test(key)&&Number.isFinite(Number(val)))return Number(val).toLocaleString('vi-VN')+' ₫';
+ return String(val);
+}
+function Editor({config,close,save}){
+ const ref=useRef(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{ref.current.showModal()},[]);
+ async function submit(event){
+ event.preventDefault();if(busy)return;
+ const form=event.currentTarget,values={...config.fixed};
+ setBusy(true);
+ try{
+ for(const [key,spec] of Object.entries(config.fields)){
+ const input=form.elements.namedItem(key);
+ if(spec==='image'){
+ const f=input.files[0];
+ if(form.elements.namedItem('remove_'+key).checked)values[key]='';
+ else if(f){
+ if(f.size>2600000)throw Error('Choose an image up to 2.6 MB');
+ values[key]=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f)});
+ }
+ }else values[key]=spec==='checkbox'?input.checked:input.value;
+ }
+ await save(config,values);close();
+ }catch(e){setError(e.message);setBusy(false)}
+ }
+ return <dialog ref={ref} className="work-dialog" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
+ <form onSubmit={submit}><h2>{config.label}</h2>{config.note&&<p>{config.note}</p>}
+ {Object.entries(config.fields).map(([key,spec])=>{
+ const optional=typeof spec==='string'&&spec.endsWith('?'),type=optional?spec.slice(0,-1):spec;
+ const value=config.initial?.[key]??'';
+ return <div key={key}><label>{title(key)}
+ {Array.isArray(type)?<select className="form-select" defaultValue={value} name={key} required={!type.some(x=>x.id==='')}>
+ <option value="" disabled>Choose…</option>{type.map(x=><option key={x.id??x} value={x.id??x}>{x.name??x}</option>)}</select>:
+ type==='checkbox'?<input type="checkbox" defaultChecked={!!value} name={key}/>:
+ type==='image'?<input className="form-control" type="file" accept="image/png,image/jpeg,image/webp" name={key}/>:
+ <input className="form-control" type={type} name={key} defaultValue={value} min={type==='number'?0:undefined} required={!optional} autoComplete={type==='password'?'new-password':'off'}/>}
+ </label>{type==='image'&&value&&<label><input name={'remove_'+key} type="checkbox"/> Remove image</label>}</div>
+ })}
+ {error&&<p role="alert">{error}</p>}
+ <footer><button type="button" disabled={busy} onClick={close} className="btn-ghost-cs">Cancel</button><button className="btn-primary-cs" disabled={busy}>{busy?'Saving…':'Confirm'}</button></footer></form></dialog>
+}
+export default function Work(){
+ const {page}=useParams();
+ const [data,setData]=useState(null),[error,setError]=useState(''),[status,setStatus]=useState(''),[revision,setRevision]=useState(0);
+ const [editor,setEditor]=useState(null),[query,setQuery]=useState(''),[filters]=useState('');
+ const role=getRole();
+ const reload=()=>setRevision(n=>n+1);
+ useEffect(()=>{
+ let live=true;
+ request(page+filters).then((d)=>{if(live){setData(d);setError('')}}).catch(e=>{if(live)setError(e.message)});
+ return()=>{live=false};
+ },[page,revision,filters]);
+ function action(label,path,fields={},fixed={},initial={},note){
+ return <button key={label} type="button" className="btn-ghost-cs" onClick={()=>setEditor({label,path,fields,fixed,initial,note})}>{label}</button>
+ }
+ async function save(config,values){
+ const result=await request(config.path,values);
+ setStatus(result.message||'Saved successfully');reload();
+ }
+ function table(heading,list,columns,actions,buttons){
+ const keys=columns.split(' ');
+ const rows=(list||[]).filter(r=>!query||normalizeText(JSON.stringify(r)).includes(normalizeText(query)));
+ return <section className="work-section" key={heading}>
+ <div className="between"><h2>{heading} <small>{rows.length}</small></h2><div className="work-actions">{buttons}{rows.length>0&&<button className="text-action" onClick={()=>exportCsv(heading,rows.map(r=>Object.fromEntries(keys.map(k=>[k,typeof r[k]==='object'?JSON.stringify(r[k]):r[k]]))))}>Export CSV</button>}</div></div>
+ <div className="cs-card"><table className="cs-table"><thead><tr>{keys.map(k=><th key={k}>{title(k)}</th>)}{actions&&<th>Actions</th>}</tr></thead><tbody>
+ {rows.length===0&&<tr><td colSpan={keys.length+1}>No records yet.</td></tr>}
+ {rows.map((r,i)=><tr key={r.id??i}>{keys.map(k=><td key={k}>{k==='name'&&r.sku?<div className="product-cell"><ProductImage product={r}/>{r.name}</div>:render(r[k],k)}</td>)}{actions&&<td><div className="work-actions">{actions(r)}</div></td>}</tr>)}
+ </tbody></table></div></section>
+ }
+ async function upload(e){
+ const file=e.target.files[0];e.target.value='';
+ if(!file)return;
+ try{
+ const parsed=Papa.parse(await file.text(),{header:true,skipEmptyLines:'greedy'});
+ if(parsed.errors.length)throw Error(parsed.errors[0].message);
+ const items=parsed.data;
+ await request('catalog/import',{items,preview:true});
+ setEditor({label:'Import '+items.length+' products',fields:{},fixed:{items},path:'catalog/import',note:items.slice(0,5).map(x=>x.sku+' · '+x.name).join(', ')});
+ }catch(err){setError(err.message)}
+ }
+ function content(d){
+ if(page==='profile')return <>
+ <div className="cs-card work-profile">{d.profile.avatar&&<img src={d.profile.avatar} alt="Avatar"/>}<div><h2>{d.profile.full_name}</h2>{d.profile.email} · {d.profile.phone} · {role}</div>
+ {action('Edit profile','profile',{full_name:'text',email:'email',phone:'tel?',avatar:'image',password:'password?'},{},d.profile,'Enter your password only when changing email.')}</div>
+ {table('Sessions',d.sessions,'started_at expires_at current',r=>!r.current&&action('Revoke','sessions/revoke',{},{id:r.id}))}
+ {table('Recent sign-ins',d.logins,'created_at')}</>;
+ if(page==='accounts')return table('Login access',d.accounts,'full_name email role branch is_active must_change sessions',r=>r.role!=='admin'&&<>
+ {action(r.is_active?'Lock':'Unlock',page,{},{id:r.id,action:r.is_active?'lock':'unlock'})}
+ {action('Reset password',page,{password:'password'},{id:r.id,action:'reset'},{},'Set a temporary password of at least 12 characters.')}</>,
+ action('Create account',page,{employee_id:d.employees,email:'email',password:'password'},{},{},'Use a temporary password of at least 12 characters. The employee must change it on first sign-in.'));
+ if(page==='catalog'){
+ const fields={name:'text',sku:'text',barcode:'text?',category_id:d.categories,brand_id:[{id:'',name:'Unbranded'},...d.brands],unit:'text',cost:'number',price:'number',stock_threshold:'number',description:'text?',photo:'image',active:'checkbox'};
+ return <>
+ <div className="work-actions">{action('New product',page,fields,{},{active:true,unit:'piece',stock_threshold:5,cost:0})}
+ <label className="btn-ghost-cs">Import CSV<input hidden type="file" accept=".csv" onChange={upload}/></label>
+ <button className="text-action" onClick={()=>exportCsv('template',[{sku:'',name:'',barcode:'',category:'',price:'',cost:'',unit:''}])}>CSV template</button></div>
+ {table('Products',d.products,'name sku price unit active barcode category brand cost stock_threshold description',r=><>{action('Edit',page,fields,{id:r.id},r)}</>)}
+ {['categories','brands'].map(k=>table(title(k),d[k],'name',r=>action('Rename',k,{name:'text'},{id:r.id},r),action('Add',k,{name:'text'})))}
+ {table('Price history',d.history,'name before_price after_price full_name changed_at')}</>;
+ }
+ return null;
+ }
+ return <div className="app-shell"><Sidebar/><main className="main-content work">
+ <div className="topbar"><h1>{title(page)}</h1><input className="search-input" type="search" aria-label="Filter records" placeholder="Filter records…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+ {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+ {data?content(data):!error&&<p>Loading…</p>}
+ {editor&&<Editor config={editor} close={()=>setEditor(null)} save={save}/>}
+ </main></div>
+}

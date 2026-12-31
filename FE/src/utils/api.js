@@ -5,18 +5,20 @@ export const getRole = () => sessionStorage.getItem('retail.role');
 export function setSession({ token, user }) {
   sessionStorage.setItem('retail.token', token);
   sessionStorage.setItem('retail.role', user.role);
+  sessionStorage.setItem('retail.change', String(!!user.must_change));
 }
 
 export function clearSession() {
   sessionStorage.removeItem('retail.token');
   sessionStorage.removeItem('retail.role');
+  sessionStorage.removeItem('retail.change');
 }
 
 export function canVisit(path) {
   const role = getRole();
   if (role === 'admin') return true;
-  if (role === 'manager') return path !== '/branches';
-  return ['/pos', '/inventory'].includes(path);
+  if (role === 'manager') return !['/branches','/work/accounts','/work/catalog'].includes(path);
+  return ['/pos', '/inventory','/work/profile'].includes(path);
 }
 
 function request(path, options = {}) {

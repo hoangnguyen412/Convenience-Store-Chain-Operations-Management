@@ -1,3 +1,4 @@
+import {API_BASE_URL} from '../utils/api';
 // Each sheet contains five brands across and five product families down.
 // The crop includes the natural shadows around each pack.
 const centers = [
@@ -31,6 +32,7 @@ const variants = {
   29: [null, 23, 24],
 };
 export default function ProductImage({ product }) {
+  if(product.photo)return <span className="pack"><img alt="" style={{width:'100%',height:'100%',objectFit:'contain'}} src={product.photo.startsWith('/media/')?API_BASE_URL+product.photo:product.photo}/></span>;
   const cell = product.image_cell;
   if (Number.isInteger(cell) && cell >= 0 && cell < 50) {
     const number = Number(product.sku?.match(/^SKU-(\d{4})$/)?.[1]) - 1;

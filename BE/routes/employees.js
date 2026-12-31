@@ -44,11 +44,11 @@ async function save(req, res) {
       } = await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [row.user_id]);
       if (
         req.user.role !== 'admin' &&
-        (user.role !== row.role || user.is_active !== row.is_active)
+        (user.role !== (row.role==='cashier'?'staff':row.role) || active===false)
       )
         fail(403, 'Only admins manage login access');
       await client.query(
-        `UPDATE users SET full_name=$1,role=$2,store_id=$3,is_active=$4 WHERE id=$5`,
+        `UPDATE users SET full_name=$1,role=$2,store_id=$3,is_active=is_active AND $4 WHERE id=$5`,
         [
           row.full_name,
           row.role === 'cashier' ? 'staff' : row.role,

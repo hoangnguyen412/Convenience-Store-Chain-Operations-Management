@@ -1,0 +1,164 @@
+.work h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.work-section {
+  margin: 28px 0;
+}
+.work-section > .between {
+  margin: 0 0 12px;
+  flex-wrap: wrap;
+}
+.work h2 small {
+  color: var(--text-muted);
+  font: 500 14px sans-serif;
+}
+.work .search-input {
+  max-width: 320px;
+}
+.work-actions,
+.work-profile,
+.work-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.work-profile {
+  padding: 22px;
+}
+.work-profile img {
+  width: 70px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.work-profile button {
+  margin-left: auto;
+}
+.work-dialog {
+  border: none;
+  border-radius: 18px;
+  width: min(96%, 460px);
+  margin: auto;
+  max-height: 90dvh;
+  color: var(--text);
+  padding: 24px;
+}
+.work-dialog::backdrop {
+  background: #071f1899;
+}
+.work-dialog form {
+  display: grid;
+  gap: 14px;
+}
+.work-dialog label {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+}
+.work-dialog input,
+.work-dialog select {
+  margin-top: 4px;
+}
+.work-dialog input[type='checkbox'] {
+  margin-inline: 8px;
+  accent-color: var(--pine);
+}
+.work-dialog footer {
+  justify-content: flex-end;
+  position: sticky;
+  bottom: -24px;
+  padding: 12px 0;
+  background: white;
+}
+.work [role='alert'],
+.work-dialog [role='alert'] {
+  color: var(--danger);
+}
+.work [role='status'] {
+  color: var(--accent);
+}
+.work pre {
+  white-space: pre-wrap;
+  max-width: 360px;
+}
+.work td .work-actions {
+  flex-wrap: nowrap;
+}
+.work td:has(.work-actions),
+.work th:last-child:has(+ .actions) {
+  position: sticky;
+  right: 0;
+  background: white;
+}
+.work .cs-card {
+  overflow: auto;
+  max-height: 65vh;
+}
+.work th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.work .work-actions label {
+  cursor: pointer;
+}
+.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(320px, 90vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  background: var(--pine);
+  color: white;
+  padding: 22px;
+  overflow: auto;
+}
+.drawer::backdrop {
+  background: #0a231c66;
+}
+.drawer a {
+  display: block;
+  color: white;
+  padding: 10px 12px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.drawer a.active,
+.drawer a:hover {
+  background: #ffffff20;
+}
+.drawer h3 {
+  font: 600 11px inherit;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 12px;
+  color: #bbcfc3;
+  margin: 24px 12px 6px;
+}
+.drawer .between {
+  margin-bottom: 20px;
+}
+.nav-open {
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 0;
+}
+.masthead-inner {
+  gap: 12px;
+}
+.masthead-inner .brand {
+  margin-right: auto;
+}
+@media (max-width: 800px) {
+  .masthead .account > button:first-of-type {
+    display: none;
+  }
+  .drawer button {
+    color: white;
+  }
+}

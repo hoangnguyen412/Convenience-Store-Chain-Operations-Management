@@ -47,7 +47,7 @@ router.post('/login', attempts, async (req, res) => {
     ]);
     if (!current) fail(401, 'Account unavailable');
     await client.query('DELETE FROM sessions WHERE user_id=$1 AND expires_at<=now()', [current.id]);
-    await client.query("INSERT INTO sessions VALUES ($1,$2,$3,now()+interval '7 days')", [
+    await client.query("INSERT INTO sessions(id,user_id,refresh_hash,expires_at) VALUES ($1,$2,$3,now()+interval '7 days')", [
       id,
       current.id,
       digest(refresh),
@@ -101,7 +101,7 @@ router.patch('/password', authenticate, attempts, async (req, res) => {
     } = await client.query('SELECT password_hash FROM users WHERE id=$1 FOR UPDATE', [req.user.id]);
     if (!(await bcrypt.compare(currentPassword, row.password_hash))) fail(403, 'Current password is incorrect');
     if (currentPassword === newPassword) fail(400, 'Choose a different password');
-    await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [
+    await client.query('UPDATE users SET must_change=false,password_hash=$1 WHERE id=$2', [
       await bcrypt.hash(newPassword, 12),
       req.user.id,
     ]);

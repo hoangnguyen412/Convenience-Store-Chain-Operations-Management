@@ -59,6 +59,7 @@ async function save(req, res) {
   const id = req.params.id ? positive(req.params.id) : null;
   const { name, sku, category, price, threshold, current_stock, store_id } = req.body || {};
   const product = await transaction(async (client) => {
+    await client.query("SELECT set_config('retail.actor',$1,true)",[String(req.user.id)]);
     let categoryId;
     if (category) {
       const result = await client.query(

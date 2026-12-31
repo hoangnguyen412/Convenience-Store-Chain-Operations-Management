@@ -82,6 +82,7 @@ export default function POS() {
           // Interleave categories so the first screen offers more than one product family.
           const groups = new Map();
           for (const product of data) {
+            if(!product.active)continue;
             if (!groups.has(product.category)) groups.set(product.category, []);
             groups.get(product.category).push(product);
           }

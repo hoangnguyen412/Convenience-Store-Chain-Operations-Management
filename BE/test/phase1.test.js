@@ -49,6 +49,15 @@ test('Phase 1 on a fresh local PostgreSQL database', { skip: !process.env.TEST_D
   const manager = await login('manager1', process.env.SEED_MANAGER_PASSWORD);
   const staff = await login('staff1', process.env.SEED_STAFF_PASSWORD);
   assert.equal((await call('/auth/me', 200, admin)).user.role, 'admin');
+  await call('/work/accounts',403,manager);
+  const {employees:available}=await call('/work/accounts',200,admin);
+  const password=randomBytes(16).toString('hex');
+  await call('/work/accounts',200,admin,{employee_id:available[0].id,email:'hired@example.test',password});
+  const hire=await login('hired',password);
+  await call('/products',403,hire);
+  await call('/auth/password',204,hire,{currentPassword:password,newPassword:password+'a'},'PATCH');
+  await call('/products',200,await login('hired',password+'a'));
+  await call('/work/catalog',403,staff);
   await call('/branches', 403, staff);
   await call('/sales', 403, staff);
   await call('/products?store_id=2', 403, manager);

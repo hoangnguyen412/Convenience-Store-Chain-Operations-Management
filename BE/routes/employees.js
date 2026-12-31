@@ -1,88 +1,72 @@
-// backend/routes/employees.js
-const express  = require('express');
-const router   = express.Router();
-const { authenticate } = require('../middleware/auth');
-const supabase = require('../data/supabase');
-
-// GET /api/employees
-router.get('/employees', authenticate, async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  let query = supabase.from('employees').select('*, stores(name)').order('id');
-  if (req.query.store_id) query = query.eq('store_id', req.query.store_id);
-  const { data, error } = await query;
-  if (error) return res.status(500).json({ message: error.message });
-  // Thêm store_name từ join
-  res.json(data.map(e => ({ ...e, store_name: e.stores?.name || e.store_name || null })));
+const router = require('express').Router();
+const { pool, transaction } = require('../data/supabase');
+const { positive, scope, fail, audit } = require('../middleware/auth');
+router.get(['/', '/:id'], async (req, res) => {
+  const id = req.params.id ? positive(req.params.id) : null;
+  const result = await pool.query(
+    `SELECT e.*,s.name AS store_name FROM employees e JOIN stores s ON s.id=e.store_id
+ WHERE ($1::int IS NULL OR e.store_id=$1) AND ($2::int IS NULL OR e.id=$2) ORDER BY e.id`,
+    [scope(req, req.query.store_id), id],
+  );
+  if (id && !result.rowCount) fail(404, 'Employee not found');
+  res.json(id ? result.rows[0] : result.rows);
 });
-
-// GET /api/employees/:id
-router.get('/employees/:id', authenticate, async (req, res) => {
-  const { data, error } = await supabase
-    .from('employees').select('*, stores(name)').eq('id', req.params.id).single();
-  if (error) return res.status(404).json({ error: 'Employee not found' });
-  res.json({ ...data, store_name: data.stores?.name || null });
-});
-
-// POST /api/employees
-router.post('/employees', async (req, res) => {
-  let { full_name, email, role, store_name, shift } = req.body;
-  if (!full_name || !role)
-    return res.status(400).json({ message: 'Thiếu full_name hoặc role' });
-
-  role = role.toLowerCase();
-  if (!['manager','staff','cashier'].includes(role))
-    return res.status(400).json({ message: 'Role phải là manager, staff hoặc cashier' });
-
-  if (!email || !email.trim())
-    email = full_name.replace(/\s+/g, '.').toLowerCase() + '@cschain.vn';
-
-  // Tìm store_id
-  let store_id = null;
-  if (store_name) {
-    const { data: store } = await supabase
-      .from('stores').select('id').ilike('name', store_name).single();
-    if (store) store_id = store.id;
-  }
-
-  const { data, error } = await supabase
-    .from('employees')
-    .insert([{ email, full_name, role, store_id, shift: (shift || 'morning').toLowerCase(), is_active: true }])
-    .select('*, stores(name)').single();
-
-  if (error) {
-    if (error.code === '23505') return res.status(400).json({ message: 'Email đã tồn tại' });
-    return res.status(500).json({ message: error.message });
-  }
-  res.status(201).json({ message: 'Thêm thành công', employee: { ...data, store_name: data.stores?.name || store_name || null } });
-});
-
-// PUT /api/employees/:id
-router.put('/employees/:id', authenticate, async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  const { full_name, email, role, store_name, shift, is_active } = req.body;
-  const updates = {};
-  if (full_name  !== undefined) updates.full_name = full_name;
-  if (email      !== undefined) updates.email     = email;
-  if (role       !== undefined) updates.role      = role.toLowerCase();
-  if (shift      !== undefined) updates.shift     = shift.toLowerCase();
-  if (is_active  !== undefined) updates.is_active = is_active;
-  if (store_name !== undefined) {
-    const { data: store } = await supabase.from('stores').select('id').ilike('name', store_name).single();
-    updates.store_id = store ? store.id : null;
-  }
-
-  const { data, error } = await supabase
-    .from('employees').update(updates).eq('id', req.params.id).select('*, stores(name)').single();
-  if (error) return res.status(500).json({ message: error.message });
-  res.json({ message: 'Cập nhật thành công', employee: { ...data, store_name: data.stores?.name || null } });
-});
-
-// DELETE /api/employees/:id
-router.delete('/employees/:id', authenticate, async (req, res) => {
-  const { data, error } = await supabase
-    .from('employees').update({ is_active: false }).eq('id', req.params.id).select().single();
-  if (error) return res.status(500).json({ message: error.message });
-  res.json({ message: 'Đã vô hiệu hóa', employee: data });
-});
-
+async function save(req, res) {
+  const id = req.params.id ? positive(req.params.id) : null;
+  const { email, full_name, role, shift, store_name, store_id, is_active } = req.body || {};
+  const employee = await transaction(async (client) => {
+    let store = scope(req, store_id);
+    if (store_name) {
+      const {
+        rows: [branch],
+      } = await client.query('SELECT id FROM stores WHERE name=$1 AND is_active', [store_name]);
+      if (!branch) fail(400, 'Unknown store');
+      store = scope(req, branch.id);
+    }
+    const active = req.method === 'DELETE' ? false : is_active;
+    const result = id
+      ? await client.query(
+          `UPDATE employees SET email=coalesce(lower($1),email),full_name=coalesce($2,full_name),
+   role=coalesce($3,role),shift=coalesce($4,shift),store_id=coalesce($5,store_id),is_active=coalesce($6,is_active)
+   WHERE id=$7 AND ($8::int IS NULL OR store_id=$8) RETURNING *`,
+          [email, full_name, role, shift, store, active, id, req.user.store_id],
+        )
+      : await client.query(
+          `INSERT INTO employees(email,full_name,role,shift,store_id)
+   VALUES (lower($1),$2,$3,$4,$5) RETURNING *`,
+          [email, full_name, role, shift || 'morning', store],
+        );
+    const row = result.rows[0];
+    if (!row) fail(404, 'Employee not found');
+    if (row.user_id) {
+      const {
+        rows: [user],
+      } = await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [row.user_id]);
+      if (
+        req.user.role !== 'admin' &&
+        (user.role !== row.role || user.email !== row.email || user.is_active !== row.is_active)
+      )
+        fail(403, 'Only admins manage login access');
+      await client.query(
+        `UPDATE users SET email=$1,full_name=$2,role=$3,store_id=$4,is_active=$5 WHERE id=$6`,
+        [
+          row.email,
+          row.full_name,
+          row.role === 'cashier' ? 'staff' : row.role,
+          row.store_id,
+          row.is_active,
+          row.user_id,
+        ],
+      );
+      if (!row.is_active || row.store_id !== user.store_id || row.role !== user.role)
+        await client.query('DELETE FROM sessions WHERE user_id=$1', [row.user_id]);
+    }
+    await audit(client, req.user.id, 'employee:' + row.id + ':' + req.method);
+    return row;
+  });
+  res.status(id ? 200 : 201).json({ employee });
+}
+router.post('/', save);
+router.put('/:id', save);
+router.delete('/:id', save);
 module.exports = router;

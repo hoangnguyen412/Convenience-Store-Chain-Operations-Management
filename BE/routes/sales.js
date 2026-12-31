@@ -1,94 +1,49 @@
-// backend/routes/sales.js
-const express  = require('express');
-const router   = express.Router();
-const { authenticate } = require('../middleware/auth');
-const supabase = require('../data/supabase');
-
-function fmtDate(d) { return new Date(d).toISOString().split('T')[0]; }
-
-// GET /api/sales?period=daily|weekly|monthly
-router.get('/', authenticate, async (req, res) => {
-  const period = (req.query.period || 'daily').toLowerCase();
-  const now    = new Date();
-  let fromDate;
-
-  if (period === 'monthly')     { fromDate = new Date(now.getFullYear(), now.getMonth() - 2, 1); }
-  else if (period === 'weekly') { fromDate = new Date(now); fromDate.setDate(now.getDate() - 27); }
-  else                          { fromDate = new Date(now); fromDate.setDate(now.getDate() - 6); }
-
-  const { data: orders, error } = await supabase
-    .from('orders')
-    .select('total_amount, created_at')
-    .eq('status', 'completed')
-    .gte('created_at', fromDate.toISOString())
-    .order('created_at');
-
-  if (error) return res.status(500).json({ message: error.message });
-
-  if (period === 'daily') {
-    const map = {};
-    for (let i = 6; i >= 0; i--) {
-      const d   = new Date(now); d.setDate(now.getDate() - i);
-      const key = fmtDate(d);
-      map[key]  = { date: key, revenue: 0, order_count: 0 };
-    }
-    for (const o of orders) {
-      const key = fmtDate(o.created_at);
-      if (map[key]) { map[key].revenue += Number(o.total_amount); map[key].order_count++; }
-    }
-    return res.json(Object.values(map));
+const router = require('express').Router();
+const { pool } = require('../data/supabase');
+const { scope, fail } = require('../middleware/auth');
+function periods(period = 'daily') {
+  switch (period) {
+    case 'daily':
+      return 'SELECT current_date-i AS start,current_date-i AS finish FROM generate_series(0,6) i';
+    case 'weekly':
+      return 'SELECT current_date-i*7-6 AS start,current_date-i*7 AS finish FROM generate_series(0,3) i';
+    case 'monthly':
+      return `SELECT d::date AS start,(d+interval '1 month - 1 day')::date AS finish
+ FROM generate_series(date_trunc('month',now())-interval '2 months',date_trunc('month',now()),interval '1 month') d`;
+    default:
+      fail(400, 'Invalid period');
   }
-
-  if (period === 'weekly') {
-    const weeks = [];
-    for (let w = 3; w >= 0; w--) {
-      const end   = new Date(now); end.setDate(now.getDate() - w * 7);
-      const start = new Date(end); start.setDate(end.getDate() - 6);
-      const wo    = orders.filter(o => { const d = new Date(o.created_at); return d >= start && d <= end; });
-      weeks.push({ date: `W${4 - w}`, start: fmtDate(start), end: fmtDate(end), revenue: wo.reduce((s, o) => s + Number(o.total_amount), 0), order_count: wo.length });
-    }
-    return res.json(weeks);
-  }
-
-  const months = [];
-  for (let m = 2; m >= 0; m--) {
-    const d  = new Date(now.getFullYear(), now.getMonth() - m, 1);
-    const mo = d.getMonth(); const yr = d.getFullYear();
-    const mo_orders = orders.filter(o => { const od = new Date(o.created_at); return od.getFullYear() === yr && od.getMonth() === mo; });
-    months.push({ date: `${yr}-${String(mo + 1).padStart(2, '0')}`, month: `${yr}-${String(mo + 1).padStart(2, '0')}`, revenue: mo_orders.reduce((s, o) => s + Number(o.total_amount), 0), order_count: mo_orders.length });
-  }
-  return res.json(months);
+}
+async function sales(period, store) {
+  const { rows } = await pool.query(
+    `WITH periods AS (` +
+      periods(period) +
+      `)
+ SELECT to_char(start,'YYYY-MM-DD') AS date,start::text AS start,finish::text AS end,
+ coalesce(sum(o.total_amount),0)::float8 revenue,count(o.id)::int order_count FROM periods
+ LEFT JOIN orders o ON o.created_at>=start AND o.created_at<finish+1 AND o.status='completed'
+ AND ($1::int IS NULL OR o.store_id=$1) GROUP BY start,finish ORDER BY start`,
+    [store],
+  );
+  if (period === 'monthly')
+    return rows.map((row) => ({ ...row, date: row.date.slice(0, 7), month: row.date.slice(0, 7) }));
+  return rows;
+}
+router.get('/', async (req, res) =>
+  res.json(await sales(req.query.period, scope(req, req.query.store_id))),
+);
+router.get('/by-branch', async (req, res) => {
+  const { rows } = await pool.query(
+    `WITH periods AS (` +
+      periods(req.query.period) +
+      `)
+ SELECT s.id store_id,s.name store_name,sum(o.total_amount)::float8 revenue,count(*)::int order_count
+ FROM orders o JOIN stores s ON o.store_id=s.id WHERE o.status='completed'
+ AND o.created_at>=(SELECT min(start) FROM periods) AND o.created_at<(SELECT max(finish)+1 FROM periods)
+ AND ($1::int IS NULL OR s.id=$1) GROUP BY s.id ORDER BY revenue DESC`,
+    [scope(req, req.query.store_id)],
+  );
+  res.json(rows);
 });
-
-// GET /api/sales/by-branch?period=daily|weekly|monthly
-router.get('/by-branch', authenticate, async (req, res) => {
-  const period = (req.query.period || 'daily').toLowerCase();
-  const now    = new Date();
-  let fromDate;
-
-  if (period === 'monthly')     { fromDate = new Date(now.getFullYear(), now.getMonth() - 2, 1); }
-  else if (period === 'weekly') { fromDate = new Date(now); fromDate.setDate(now.getDate() - 27); }
-  else                          { fromDate = new Date(now); fromDate.setDate(now.getDate() - 6); }
-
-  const { data: orders, error } = await supabase
-    .from('orders')
-    .select('total_amount, store_id, created_at, stores(name)')
-    .eq('status', 'completed')
-    .gte('created_at', fromDate.toISOString());
-
-  if (error) return res.status(500).json({ message: error.message });
-
-  const storeMap = {};
-  for (const o of orders || []) {
-    const sid  = o.store_id;
-    const name = o.stores?.name || `Store #${sid}`;
-    if (!storeMap[sid]) storeMap[sid] = { store_id: sid, store_name: name, revenue: 0, order_count: 0 };
-    storeMap[sid].revenue     += Number(o.total_amount);
-    storeMap[sid].order_count += 1;
-  }
-
-  const result = Object.values(storeMap).sort((a, b) => b.revenue - a.revenue);
-  res.json(result);
-});
-
 module.exports = router;
+module.exports.sales = sales;

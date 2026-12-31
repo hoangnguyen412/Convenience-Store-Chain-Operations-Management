@@ -1,102 +1,116 @@
-// backend/db/seed.js
-// Chỉ seed ORDERS + INVENTORY (chạy SAU khi đã chạy SQL schema ở Supabase)
-// Chạy: node db/seed.js
-
-require('dotenv').config();
-const supabase = require('../data/supabase');
-
-function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
-
-function daysAgo(n) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toISOString();
-}
-
-const PRODUCTS = [
-  { id: 1,  price: 15000 }, { id: 2,  price: 15000 }, { id: 3,  price: 8000  },
-  { id: 4,  price: 5000  }, { id: 5,  price: 22000 }, { id: 6,  price: 9000  },
-  { id: 7,  price: 18000 }, { id: 8,  price: 12000 }, { id: 9,  price: 25000 },
-  { id: 10, price: 16000 }, { id: 11, price: 12000 }, { id: 12, price: 10000 },
-  { id: 13, price: 20000 }, { id: 14, price: 18000 }, { id: 15, price: 12000 },
-  { id: 16, price: 15000 }, { id: 17, price: 7000  }, { id: 18, price: 8000  },
-  { id: 19, price: 45000 }, { id: 20, price: 35000 },
+const bcrypt = require('bcrypt');
+const categories = [
+  'Beverage',
+  'Food',
+  'Snack',
+  'Personal Care',
+  'Spice',
+  'Household',
+  'Dairy',
+  'Bakery',
+  'Frozen',
+  'Fruit',
 ];
-
-const STORE_IDS = [1, 2, 3, 5, 6];
-
-async function seedInventory() {
-  console.log('📦 Seeding inventory...');
-  await supabase.from('inventory').delete().gte('id', 0);
-
-  const rows = [];
-  for (const storeId of STORE_IDS) {
-    for (const p of PRODUCTS) {
-      rows.push({ product_id: p.id, store_id: storeId, current_stock: randInt(0, 150) });
-    }
+const items = [
+  'Tea',
+  'Rice bowl',
+  'Crackers',
+  'Soap',
+  'Pepper',
+  'Tissues',
+  'Milk',
+  'Bread',
+  'Dumplings',
+  'Apples',
+];
+const districts = ['Riverside', 'Central', 'West Park', 'Lakeview', 'East Gate'];
+const brands = ['Lotus', 'Meadow', 'Harbor', 'Elm', 'Sunrise'];
+async function seed(client, small) {
+  const name = small ? 'small' : 'full';
+  const previous = (await client.query('SELECT name FROM seed_runs')).rows[0];
+  if (previous) {
+    if (previous.name !== name)
+      throw new Error('Different dataset already installed. Choose a fresh database.');
+    console.log('Seed already installed. Keeping existing records.');
+    return;
   }
-
-  const { error } = await supabase.from('inventory').insert(rows);
-  if (error) { console.error('❌ inventory:', error.message); process.exit(1); }
-  console.log(`✅ inventory — ${rows.length} rows`);
-}
-
-async function seedOrders() {
-  console.log('🧾 Seeding orders (60 ngày)...');
-  await supabase.from('order_items').delete().gte('id', 0);
-  await supabase.from('orders').delete().gte('id', 0);
-
-  const orders = [];
-  const orderItems = [];
-  let orderId = 1;
-
-  for (let d = 59; d >= 0; d--) {
-    const perDay = randInt(5, 15);
-    for (let j = 0; j < perDay; j++) {
-      const storeId   = STORE_IDS[orderId % STORE_IDS.length];
-      const itemCount = randInt(1, 5);
-      const shuffled  = [...PRODUCTS].sort(() => Math.random() - 0.5).slice(0, itemCount);
-      let total = 0;
-
-      for (const p of shuffled) {
-        const qty = randInt(1, 6);
-        orderItems.push({ order_id: orderId, product_id: p.id, quantity: qty, unit_price: p.price });
-        total += p.price * qty;
+  const existing = await client.query(
+    'SELECT 1 FROM stores UNION ALL SELECT 1 FROM users UNION ALL SELECT 1 FROM products LIMIT 1',
+  );
+  if (existing.rowCount) throw new Error('Seed needs an empty retail database.');
+  const stores = small ? districts.slice(0, 2) : districts;
+  const passwords = {};
+  for (const role of ['admin', 'manager', 'staff']) {
+    const key = 'SEED_' + role.toUpperCase() + '_PASSWORD';
+    const password = process.env[key];
+    if (!password || password.length < 12 || Buffer.byteLength(password) > 72)
+      throw new Error('Check ' + key + ' in BE/.env');
+    passwords[role] = await bcrypt.hash(password, 12);
+  }
+  await client.query(
+    `INSERT INTO users(email,full_name,role,password_hash)
+ VALUES ('admin@example.test','Chain Admin','admin',$1)`,
+    [passwords.admin],
+  );
+  for (const [index, store] of stores.entries()) {
+    const manager = 'Manager ' + (index + 1);
+    const {
+      rows: [branch],
+    } = await client.query('INSERT INTO stores(name,address,manager) VALUES ($1,$2,$3) RETURNING id', [
+      store,
+      index + 1 + ' Market Street',
+      manager,
+    ]);
+    for (let i = 0; i < 6; i++) {
+      const role = i === 0 ? 'manager' : 'staff';
+      const fullName = i === 0 ? manager : store + ' Associate ' + i;
+      const email = (i === 0 ? 'manager' + (index + 1) : 'staff' + (index * 5 + i)) + '@example.test';
+      let userId = null;
+      if (i === 0 || (index === 0 && i === 1)) {
+        const user = await client.query(
+          `INSERT INTO users(email,full_name,role,store_id,password_hash)
+       VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+          [email, fullName, role, branch.id, passwords[role]],
+        );
+        userId = user.rows[0].id;
       }
-
-      orders.push({
-        id: orderId,
-        store_id: storeId,
-        created_by: 1,
-        total_amount: total,
-        status: 'completed',
-        created_at: daysAgo(d),
-      });
-      orderId++;
+      await client.query(
+        `INSERT INTO employees(full_name,email,store_id,role,shift,user_id)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+        [fullName, email, branch.id, role, ['morning', 'afternoon', 'evening'][i % 3], userId],
+      );
     }
   }
-
-  // Insert orders theo batch 100
-  for (let i = 0; i < orders.length; i += 100) {
-    const { error } = await supabase.from('orders').insert(orders.slice(i, i + 100));
-    if (error) { console.error('❌ orders:', error.message); process.exit(1); }
+  const products = [];
+  for (const [index, category] of categories.entries()) {
+    for (let variant = 0; variant < (small ? 2 : 20); variant++) {
+      const price = 5000 + ((index * 11 + variant * 7) % 36) * 1000;
+      products.push({
+        category,
+        sku: 'SKU-' + String(products.length + 1).padStart(4, '0'),
+        name: brands[variant % 5] + ' ' + items[index] + ' ' + (Math.floor(variant / 5) + 1),
+        price,
+        cost: Math.round(price * 0.7),
+        threshold: 8 + index,
+      });
+    }
   }
-  console.log(`✅ orders — ${orders.length} rows`);
-
-  // Insert order_items theo batch 200
-  for (let i = 0; i < orderItems.length; i += 200) {
-    const { error } = await supabase.from('order_items').insert(orderItems.slice(i, i + 200));
-    if (error) { console.error('❌ order_items:', error.message); process.exit(1); }
-  }
-  console.log(`✅ order_items — ${orderItems.length} rows`);
+  await client.query('INSERT INTO categories(name) SELECT unnest($1::text[])', [categories]);
+  await client.query(
+    `INSERT INTO products(sku,name,category_id,price,cost,stock_threshold)
+ SELECT p.sku,p.name,c.id,p.price,p.cost,p.threshold
+ FROM jsonb_to_recordset($1) p(sku text,name text,category text,price int,cost int,threshold int)
+ JOIN categories c ON c.name=p.category ORDER BY p.sku`,
+    [JSON.stringify(products)],
+  );
+  await client.query(
+    `CREATE TEMP TABLE sample_days ON COMMIT DROP AS
+ SELECT coalesce($1::date,current_date-1)-i AS day FROM generate_series(0,$2::int-1) i`,
+    [process.env.SEED_END_DATE || null, small ? 7 : 180],
+  );
+  await client.query(
+    require('node:fs').readFileSync(require('node:path').join(__dirname, 'sales-seed.sql'), 'utf8'),
+  );
+  await client.query('INSERT INTO seed_runs(name) VALUES ($1)', [name]);
 }
-
-async function main() {
-  console.log('\n🌱 Starting seed...\n');
-  await seedInventory();
-  await seedOrders();
-  console.log('\n🎉 Seed hoàn tất!');
-  console.log('🔑 Login: demo / demo  hoặc  admin@cschain.vn / Admin@123');
-}
-
-main().catch(console.error);
+module.exports = seed;

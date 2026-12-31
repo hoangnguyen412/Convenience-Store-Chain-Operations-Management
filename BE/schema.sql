@@ -1,99 +1,110 @@
--- ============================================================
--- CS Chain — Supabase Schema
--- Chạy file này trong Supabase Dashboard → SQL Editor
--- ============================================================
+-- Migration 001. All objects live in the private retail schema.
+CREATE TABLE roles (
+  name text PRIMARY KEY CHECK (name IN ('admin','manager','staff'))
+);
+INSERT INTO roles VALUES ('admin'),('manager'),('staff');
 
--- 1. STORES (Chi nhánh)
-create table if not exists stores (
-  id         serial primary key,
-  name       text not null unique,
-  address    text,
-  manager    text,
-  phone      text,
-  email      text,
-  status     text not null default 'active' check (status in ('active','inactive')),
-  created_at timestamptz default now()
+CREATE TABLE stores (
+  id serial PRIMARY KEY,
+  name text NOT NULL UNIQUE CHECK (btrim(name) <> ''),
+  address text NOT NULL,
+  manager text NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 2. PRODUCTS (Sản phẩm / Hàng hóa)
-create table if not exists products (
-  id            serial primary key,
-  name          text not null,
-  category      text default 'Uncategorized',
-  price         integer not null default 0,
-  current_stock integer not null default 0,
-  threshold     integer not null default 10,
-  created_at    timestamptz default now()
+CREATE TABLE users (
+  id serial PRIMARY KEY,
+  email text NOT NULL UNIQUE CHECK (email = lower(email)),
+  password_hash text NOT NULL,
+  full_name text NOT NULL,
+  role text NOT NULL REFERENCES roles,
+  store_id int REFERENCES stores,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((role = 'admin') = (store_id IS NULL))
 );
 
--- 3. EMPLOYEES (Nhân viên)
-create table if not exists employees (
-  id         serial primary key,
-  email      text unique not null,
-  full_name  text not null,
-  role       text not null default 'staff' check (role in ('admin','manager','staff')),
-  store_id   integer references stores(id) on delete set null,
-  store_name text,
-  shift      text default 'morning' check (shift in ('morning','afternoon','evening','night')),
-  is_active  boolean not null default true,
-  created_at timestamptz default now()
+CREATE TABLE employees (
+  id serial PRIMARY KEY,
+  user_id int UNIQUE REFERENCES users,
+  store_id int NOT NULL REFERENCES stores,
+  full_name text NOT NULL CHECK (btrim(full_name) <> ''),
+  email text NOT NULL UNIQUE,
+  role text NOT NULL CHECK (role IN ('manager','staff','cashier')),
+  shift text NOT NULL CHECK (shift IN ('morning','afternoon','evening','night')),
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX employees_store ON employees(store_id);
+
+CREATE TABLE categories (id serial PRIMARY KEY, name text UNIQUE NOT NULL);
+CREATE TABLE products (
+  id serial PRIMARY KEY,
+  sku text UNIQUE NOT NULL CHECK (btrim(sku) <> ''),
+  name text NOT NULL CHECK (btrim(name) <> ''),
+  category_id int NOT NULL REFERENCES categories,
+  cost int NOT NULL DEFAULT 0 CHECK (cost >= 0),
+  price int NOT NULL CHECK (price > 0),
+  stock_threshold int NOT NULL DEFAULT 10 CHECK (stock_threshold >= 0),
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 4. ORDERS (Đơn hàng)
-create table if not exists orders (
-  id         serial primary key,
-  store_id   integer references stores(id) on delete set null,
-  total      integer not null default 0,
-  created_at timestamptz default now()
+CREATE TABLE inventory (
+  store_id int REFERENCES stores,
+  product_id int REFERENCES products,
+  current_stock int NOT NULL DEFAULT 0 CHECK (current_stock >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (store_id,product_id)
 );
 
--- 5. ORDER_ITEMS (Chi tiết đơn)
-create table if not exists order_items (
-  id         serial primary key,
-  order_id   integer references orders(id) on delete cascade,
-  product_id integer references products(id) on delete set null,
-  name       text,
-  quantity   integer not null,
-  price      integer not null
+CREATE TABLE orders (
+  id serial PRIMARY KEY,
+  store_id int NOT NULL REFERENCES stores,
+  created_by int NOT NULL REFERENCES users,
+  total_amount bigint NOT NULL CHECK (total_amount > 0),
+  status text NOT NULL DEFAULT 'completed' CHECK (status IN ('completed','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX orders_store_date ON orders(store_id,created_at DESC);
+CREATE INDEX orders_date ON orders(created_at DESC);
+
+CREATE TABLE order_items (
+  id serial PRIMARY KEY,
+  order_id int NOT NULL REFERENCES orders,
+  product_id int NOT NULL REFERENCES products,
+  quantity int NOT NULL CHECK (quantity > 0),
+  unit_price int NOT NULL CHECK (unit_price > 0),
+  UNIQUE (order_id,product_id)
 );
 
--- ============================================================
--- SEED DATA — xóa cũ rồi insert
--- ============================================================
-truncate stores, products, employees, order_items, orders restart identity cascade;
+CREATE TABLE stock_movements (
+  id serial PRIMARY KEY,
+  store_id int NOT NULL,
+  product_id int NOT NULL,
+  order_id int REFERENCES orders,
+  created_by int NOT NULL REFERENCES users,
+  kind text NOT NULL CHECK (kind IN ('opening','receipt','sale','adjustment')),
+  quantity int NOT NULL CHECK (quantity <> 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (store_id,product_id) REFERENCES inventory,
+  CHECK ((kind = 'sale') = (order_id IS NOT NULL)),
+  CHECK (kind = 'adjustment' OR (kind = 'sale') = (quantity < 0)),
+  UNIQUE(order_id,product_id)
+);
+CREATE INDEX movements_history ON stock_movements(store_id,product_id,created_at);
 
-insert into stores (name, address, manager, phone, email, status) values
-  ('CS Chain Quận 1',     '123 Lê Lợi, Q.1, TP.HCM',               'Nguyễn Văn An',  '0901234567', 'q1@cschain.vn', 'active'),
-  ('CS Chain Quận 3',     '456 Võ Văn Tần, Q.3, TP.HCM',            'Trần Thị Bình',  '0902234567', 'q3@cschain.vn', 'active'),
-  ('CS Chain Bình Thạnh', '789 Xô Viết Nghệ Tĩnh, Q.BT, TP.HCM',   'Lê Văn Cường',   '0903234567', 'bt@cschain.vn', 'active'),
-  ('CS Chain Phú Nhuận',  '321 Phan Đăng Lưu, Q.PN, TP.HCM',        'Phạm Thị Dung',  '0904234567', 'pn@cschain.vn', 'inactive'),
-  ('CS Chain Gò Vấp',     '555 Nguyễn Văn Lượng, Q.GV, TP.HCM',     'Hoàng Văn Em',   '0905234567', 'gv@cschain.vn', 'active');
-
-insert into products (name, category, price, current_stock, threshold) values
-  ('Coca Cola 330ml',          'Beverage',     15000,  50, 20),
-  ('Pepsi 330ml',               'Beverage',     15000,   5, 20),
-  ('Aquafina 500ml',            'Beverage',      8000,   0, 30),
-  ('Mì Hảo Hảo Tôm Chua Cay', 'Food',           5000, 120, 50),
-  ('Bánh Kinh Đô AFC',          'Snack',         22000,  12, 15),
-  ('Sữa Tươi Vinamilk 180ml',  'Beverage',       9000,  85, 30),
-  ('Khăn Giấy Choice L',       'Personal Care', 18000,  40, 10),
-  ('Xúc Xích Vissan',           'Food',          12000,  60, 20),
-  ('Nước Tương Maggi',          'Spice',         25000,  15, 10),
-  ('Cà Phê Sữa Highland 180ml','Beverage',      16000,  25, 15),
-  ('Trà Xanh Không Độ',        'Beverage',      12000,  45, 20),
-  ('Mì Trộn Omachi',            'Food',          10000,   8, 25);
-
-insert into employees (email, full_name, role, store_id, store_name, shift, is_active) values
-  ('admin@cschain.vn',    'Đặng Hoàng Nguyên',      'admin',   null, null,                  'morning',   true),
-  ('thach@cschain.vn',    'Phạm Ngọc Thạch',         'manager', 1,    'CS Chain Quận 1',     'morning',   true),
-  ('huong@cschain.vn',    'Lê Thị Hương',            'staff',   1,    'CS Chain Quận 1',     'afternoon', true),
-  ('tai@cschain.vn',      'Nguyễn Tất Tấn Tài',      'staff',   1,    'CS Chain Quận 1',     'night',     true),
-  ('quan.pn@cschain.vn',  'Phạm Như Quân',           'manager', 2,    'CS Chain Quận 3',     'morning',   true),
-  ('dung@cschain.vn',     'Hoàng Văn Dũng',          'staff',   2,    'CS Chain Quận 3',     'afternoon', true),
-  ('lan@cschain.vn',      'Trần Kim Lan',             'staff',   2,    'CS Chain Quận 3',     'night',     true),
-  ('tuan@cschain.vn',     'An Minh Tuấn',            'manager', 3,    'CS Chain Bình Thạnh', 'morning',   true),
-  ('hoa@cschain.vn',      'Nguyễn Thanh Hoa',        'staff',   3,    'CS Chain Bình Thạnh', 'afternoon', true),
-  ('sang@cschain.vn',     'Nguyễn Đình Sang',        'staff',   1,    'CS Chain Quận 1',     'night',     false);
-
--- Seed 30 ngày orders (chạy bằng function hoặc tự tạo trong app)
--- Orders sẽ được tạo tự động bởi seed.js
+CREATE TABLE audit_logs (
+  id bigserial PRIMARY KEY,
+  user_id int REFERENCES users,
+  action text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE sessions (
+  id uuid PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users,
+  refresh_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE TABLE seed_runs (name text PRIMARY KEY, created_at timestamptz DEFAULT now());

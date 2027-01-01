@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch, clearSession } from '../utils/api';
 
 export default function PasswordDialog() {
   const dialog = useRef(null);
+  const titleId = useId();
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ export default function PasswordDialog() {
       <dialog
         className="password-dialog"
         ref={dialog}
-        aria-labelledby="password-title"
+        aria-labelledby={titleId}
         onCancel={(event) => {
           if (busy) event.preventDefault();
         }}
@@ -52,7 +53,7 @@ export default function PasswordDialog() {
         }}
       >
         <form onSubmit={submit}>
-          <h2 id="password-title">Change password</h2>
+          <h2 id={titleId}>Change password</h2>
           <p>Use at least 12 characters. Saving signs you out on all devices.</p>
           <label>
             Current password

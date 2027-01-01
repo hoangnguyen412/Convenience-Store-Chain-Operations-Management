@@ -17,14 +17,24 @@ const links = [
 export default function Sidebar() {
   const drawer = useRef(null);
   const groups = {
-    Operations: [...links,['/work/orders','Orders & returns'],['/work/shifts','Shifts & cash']],
-    Marketing:[['/work/customers','Customers'],['/work/promotions','Promotions']],
-    Supply:[['/work/purchasing','Purchasing'],['/work/warehouse','Warehouse']],
+    Operations: [...links, ['/work/orders', 'Orders & returns'], ['/work/shifts', 'Shifts & cash']],
+    Marketing: [
+      ['/work/customers', 'Customers'],
+      ['/work/promotions', 'Promotions'],
+    ],
+    Supply: [
+      ['/work/purchasing', 'Purchasing'],
+      ['/work/warehouse', 'Warehouse'],
+    ],
     Management: [
       ['/work/catalog', 'Product catalog'],
       ['/work/accounts', 'Accounts'],
     ],
-    Personal: [['/work/profile', 'My profile']],
+    Personal: [
+      ['/work/profile', 'My profile'],
+      ['/work/notifications', 'Notifications'],
+      ['/work/activity', 'Activity log'],
+    ],
   };
   const navigate = useNavigate();
   async function logout() {

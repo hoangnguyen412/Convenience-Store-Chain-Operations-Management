@@ -57,7 +57,7 @@ post('/catalog', 'admin', async ({ b, one, c, rows, log }) => {
   if (!id) await rows('INSERT INTO inventory(store_id,product_id) SELECT id,$1 FROM stores', [p.id]);
   if (before?.photo?.startsWith('/media/') && before.photo !== p.photo)
     await rows('DELETE FROM media WHERE id=$1', [before.photo.slice(7)]);
-  await log('catalog.saved', { before, after: p });
+  await log('catalog.saved', { id: p.id, sku: p.sku });
   return { id: p.id };
 });
 post('/catalog/import', 'admin', async ({ b, one, rows, log }) => {

@@ -19,6 +19,7 @@ async function save(req, res) {
   if (status != null && !['active', 'inactive'].includes(status)) fail(400, 'Invalid status');
   const active = req.method === 'DELETE' ? false : status == null ? null : status === 'active';
   const branch = await transaction(async (client) => {
+    await client.query("SELECT set_config('retail.actor',$1,true)", [String(req.user.id)]);
     const result = id
       ? await client.query(
           `UPDATE stores SET name=coalesce($1,name),address=coalesce($2,address),
@@ -32,14 +33,11 @@ async function save(req, res) {
     const row = result.rows[0];
     if (!row) fail(404, 'Branch not found');
     if (!id)
-      await client.query('INSERT INTO inventory(store_id,product_id) SELECT $1,id FROM products', [
-        row.id,
-      ]);
+      await client.query('INSERT INTO inventory(store_id,product_id) SELECT $1,id FROM products', [row.id]);
     if (active === false)
-      await client.query(
-        'DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE store_id=$1)',
-        [id],
-      );
+      await client.query('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE store_id=$1)', [
+        id,
+      ]);
     await audit(client, req.user.id, 'branch:' + row.id + ':' + req.method);
     return row;
   });

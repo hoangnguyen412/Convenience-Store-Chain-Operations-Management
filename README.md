@@ -54,3 +54,7 @@ npm.cmd --prefix FE run build
 ```
 
 Both `bad_totals` and `bad_stock` should be zero. For API integration tests, set `TEST_DATABASE_URL` to an empty local PostgreSQL database ending in `_test` and run `npm.cmd --prefix BE test`. The test skips when the variable is absent. See [test instructions](BE/README.md) before running it.
+
+## Phase 2
+
+See the [retail operations guide](BE/PHASE2.md) for migrations, workflows, optional integrations, and tests.

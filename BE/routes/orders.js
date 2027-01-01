@@ -24,6 +24,7 @@ router.post(['/', '/quote'], async (req, res) => {
   if (!['cash', 'transfer', 'vnpay'].includes(method)) fail(400, 'Unknown payment method');
   const hash = createHash('sha256').update(JSON.stringify(b)).digest('hex');
   const result = await transaction(async (c) => {
+    if (!preview) await c.query("SELECT set_config('retail.actor',$1,true)", [String(user)]);
     if (!preview && b.request_id) {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [b.request_id]);
       const {

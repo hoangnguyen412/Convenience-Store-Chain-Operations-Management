@@ -1,0 +1,1027 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CS Chain operations API",
+    "version": "2.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "summary": "Start an account session",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "email": "admin@example.test",
+                "password": ""
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/password": {
+      "patch": {
+        "summary": "Replace the current password",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "summary": "List branch stock and products",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "summary": "List recent sales or record a payment",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "List recent sales or record a payment",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "201": {
+            "description": "Sale recorded"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "store_id": 1,
+                "items": [
+                  {
+                    "product_id": 1,
+                    "quantity": 1
+                  }
+                ],
+                "method": "cash"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/quote": {
+      "post": {
+        "summary": "Calculate the checkout amount",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receipt/{token}": {
+      "get": {
+        "summary": "Look up a receipt by token",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/work/profile": {
+      "get": {
+        "summary": "profile",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "profile",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/accounts": {
+      "get": {
+        "summary": "accounts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "accounts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/catalog": {
+      "get": {
+        "summary": "catalog",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "catalog",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/purchasing": {
+      "get": {
+        "summary": "purchasing",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "purchasing",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "store_id": 1,
+                "supplier_id": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/warehouse": {
+      "get": {
+        "summary": "warehouse",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      }
+    },
+    "/work/orders": {
+      "get": {
+        "summary": "orders",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      }
+    },
+    "/work/customers": {
+      "get": {
+        "summary": "customers",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "customers",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/promotions": {
+      "get": {
+        "summary": "promotions",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "promotions",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/shifts": {
+      "get": {
+        "summary": "shifts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "shifts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/activity": {
+      "get": {
+        "summary": "activity",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      }
+    },
+    "/work/notifications": {
+      "get": {
+        "summary": "notifications",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "notifications",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/returns": {
+      "post": {
+        "summary": "returns",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/returns/review": {
+      "post": {
+        "summary": "returns/review",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": 1,
+                "action": "approve"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/counts": {
+      "post": {
+        "summary": "counts",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/transfers": {
+      "post": {
+        "summary": "transfers",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/packs": {
+      "post": {
+        "summary": "packs",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/policies": {
+      "post": {
+        "summary": "policies",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/catalog/import": {
+      "post": {
+        "summary": "catalog/import",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/waste": {
+      "post": {
+        "summary": "waste",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/holds": {
+      "get": {
+        "summary": "holds",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        }
+      },
+      "post": {
+        "summary": "holds",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/schedule": {
+      "post": {
+        "summary": "schedule",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/suppliers": {
+      "post": {
+        "summary": "suppliers",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work/offers": {
+      "post": {
+        "summary": "offers",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "403": {
+            "description": "Role or branch access denied"
+          },
+          "409": {
+            "description": "Current record state conflicts with the request"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

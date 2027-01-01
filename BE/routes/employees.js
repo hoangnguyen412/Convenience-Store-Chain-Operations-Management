@@ -15,6 +15,7 @@ async function save(req, res) {
   const id = req.params.id ? positive(req.params.id) : null;
   const { email, full_name, role, shift, store_name, store_id, is_active } = req.body || {};
   const employee = await transaction(async (client) => {
+    await client.query("SELECT set_config('retail.actor',$1,true)", [String(req.user.id)]);
     let store = scope(req, store_id);
     if (store_name) {
       const {
@@ -44,7 +45,7 @@ async function save(req, res) {
       } = await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [row.user_id]);
       if (
         req.user.role !== 'admin' &&
-        (user.role !== (row.role==='cashier'?'staff':row.role) || active===false)
+        (user.role !== (row.role === 'cashier' ? 'staff' : row.role) || active === false)
       )
         fail(403, 'Only admins manage login access');
       await client.query(

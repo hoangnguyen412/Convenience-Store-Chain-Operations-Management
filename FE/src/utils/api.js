@@ -17,8 +17,17 @@ export function clearSession() {
 export function canVisit(path) {
   const role = getRole();
   if (role === 'admin') return true;
-  if (role === 'manager') return !['/branches','/work/accounts','/work/catalog','/work/promotions'].includes(path);
-  return ['/pos', '/inventory','/work/profile','/work/orders','/work/customers','/work/shifts'].includes(path);
+  if (role === 'manager')
+    return !['/branches', '/work/accounts', '/work/catalog', '/work/promotions'].includes(path);
+  return [
+    '/pos',
+    '/inventory',
+    '/work/profile',
+    '/work/orders',
+    '/work/customers',
+    '/work/shifts',
+    '/work/notifications',
+  ].includes(path);
 }
 
 function request(path, options = {}) {

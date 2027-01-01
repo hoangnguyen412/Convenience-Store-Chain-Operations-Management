@@ -23,6 +23,13 @@ app.get('/api/health/db', async (req, res) => {
     res.status(503).json({ status: 'Database unavailable or not initialized' });
   }
 });
+app.use(
+  '/docs',
+  require('swagger-ui-express').serve,
+  require('swagger-ui-express').setup(require('./openapi.json'), {
+    swaggerOptions: { persistAuthorization: false },
+  }),
+);
 app.use('/api/auth', require('./routes/auth'));
 app.get('/api/media/:id', async (req, res) => {
   const {
@@ -31,18 +38,25 @@ app.get('/api/media/:id', async (req, res) => {
   if (!img) return res.sendStatus(404);
   res.type('image/webp').send(img.content);
 });
-app.get('/api/vnpay/ipn',require('./routes/billing').ipn);
-app.get('/api/receipt/:token',async(req,res)=>{
- const {rows:[order]}=await pool.query(`SELECT o.id,o.created_at,s.name branch,o.payment,o.method,o.total_amount,o.discount,o.refunded,o.status,
+app.get('/api/vnpay/ipn', require('./routes/billing').ipn);
+app.get('/api/receipt/:token', async (req, res) => {
+  const {
+    rows: [order],
+  } = await pool.query(
+    `SELECT o.id,o.created_at,s.name branch,o.payment,o.method,o.total_amount,o.discount,o.refunded,o.status,
  (SELECT json_agg(json_build_object('name',coalesce(i.allocation->>'name',p.name),'quantity',i.quantity,'price',i.unit_price)) FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=o.id) items
- FROM orders o JOIN stores s ON s.id=o.store_id WHERE o.token=$1`,[req.params.token]);
- if(!order)return res.sendStatus(404);res.json(order);
+ FROM orders o JOIN stores s ON s.id=o.store_id WHERE o.token=$1`,
+    [req.params.token],
+  );
+  if (!order) return res.sendStatus(404);
+  res.json(order);
 });
 app.use('/api', authenticate);
 require('./routes/customers');
 require('./routes/returns');
 require('./routes/shifts');
 require('./routes/accounts');
+require('./routes/activity');
 require('./routes/catalog');
 require('./routes/warehouse');
 require('./routes/purchasing');

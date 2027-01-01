@@ -12,7 +12,8 @@
     "db:verify": "node db/manage.js verify",
     "db:localize": "node db/manage.js localize",
     "db:setup": "node db/manage.js setup",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "node scripts/browser-smoke.cjs"
   },
   "type": "commonjs",
   "dependencies": {
@@ -24,9 +25,11 @@
     "express-rate-limit": "^8.2.1",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.20.0",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.0"
+    "nodemon": "^3.1.0",
+    "playwright-core": "^1.66.1"
   }
 }

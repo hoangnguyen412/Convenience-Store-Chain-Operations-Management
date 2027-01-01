@@ -99,6 +99,7 @@ router.put('/products/:id/stock', allow('admin', 'manager'), async (req, res) =>
   const id = positive(req.params.id);
   const store = scope(req, req.body?.store_id);
   const product = await transaction(async (client) => {
+    await client.query("SELECT set_config('retail.actor',$1,true)", [String(req.user.id)]);
     await receive(client, store, id, req.body?.quantity, req.user.id);
     return (await client.query(catalog, [store, id])).rows[0];
   });
